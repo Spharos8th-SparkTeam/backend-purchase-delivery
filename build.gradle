@@ -45,6 +45,9 @@ dependencies {
 	// Validation
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+
+	// Test DB (contextLoads가 로컬/운영 DB에 의존하지 않도록)
+	testRuntimeOnly 'com.h2database:h2'
 }
 
 tasks.named('test') {

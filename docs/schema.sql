@@ -1,0 +1,139 @@
+-- backend-purchase-delivery 스키마
+-- 소유 테이블: cancel_reason, trade, trade_status_log, shipment, shipment_checkpoint
+-- ERD에서는 created_at/updated_at 을 BaseEntity 공통으로 생략한다.
+-- 물리 DDL에는 JPA BaseEntity 매핑을 위해 trade, shipment 에만 둔다.
+--
+-- [식별자 정책]
+-- 팀 합의에 따라 서비스 내부 연관도 UUID 컬럼으로 둔다.
+-- (trade_status_log.trade_uuid, shipment.trade_uuid, shipment_checkpoint.shipment_uuid)
+-- id BIGINT 는 테이블 PK 전용이며, 동일 서비스 연관을 Long FK 로 바꾸지 않는다.
+--
+-- [통화 정책]
+-- 금액 단위는 USD 단일 통화다. trade 에 currency_code 컬럼을 두지 않는다.
+
+CREATE DATABASE IF NOT EXISTS trade
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_0900_ai_ci;
+
+USE trade;
+
+-- -----------------------------------------------------
+-- cancel_reason: 취소 사유 기준정보 (드롭박스)
+-- -----------------------------------------------------
+CREATE TABLE cancel_reason (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  reason_code VARCHAR(40) NOT NULL COMMENT '코드 (CHANGED_MIND 등) → DB/API에 저장',
+  label VARCHAR(100) NOT NULL COMMENT '화면 문구 (단순 변심)',
+  sort_order INT NOT NULL COMMENT '목록 정렬',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_cancel_reason (reason_code)
+) COMMENT='거래 취소 사유 기준정보';
+
+-- -----------------------------------------------------
+-- trade: 거래 원장
+-- -----------------------------------------------------
+CREATE TABLE trade (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  trade_uuid CHAR(36) NOT NULL COMMENT '외부/API용 거래 식별자',
+  product_uuid CHAR(36) NOT NULL COMMENT '거래 대상 상품 UUID (상품 서비스 참조)',
+  seller_uuid CHAR(36) NOT NULL COMMENT '판매자 회원 UUID',
+  buyer_uuid CHAR(36) NOT NULL COMMENT '구매자 회원 UUID',
+  phase VARCHAR(32) NOT NULL COMMENT '거래 단계 (수락대기→결제→배송→확정/취소 등)',
+  payment_status VARCHAR(32) NOT NULL COMMENT '결제/환불 상태 (거래 단계와 별도)',
+  seller_nickname VARCHAR(30) NOT NULL COMMENT '판매자 닉네임 스냅샷 (구매 시점)',
+  buyer_nickname VARCHAR(30) NOT NULL COMMENT '구매자 닉네임 스냅샷',
+  seller_email VARCHAR(254) NOT NULL COMMENT '판매자 이메일 스냅샷',
+  buyer_email VARCHAR(254) NOT NULL COMMENT '구매자 이메일 스냅샷',
+  product_title VARCHAR(100) NOT NULL COMMENT '상품명 스냅샷',
+  product_thumbnail_key VARCHAR(255) NOT NULL COMMENT '상품 대표 이미지 키 스냅샷',
+  product_price_amount DECIMAL(12,2) NOT NULL COMMENT '상품 가격 스냅샷 (USD)',
+  delivery_fee_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '배송비 스냅샷 (USD)',
+  membership_applied TINYINT(1) NOT NULL DEFAULT 0 COMMENT '결제 시 멤버십 적용 여부',
+  buyer_recipient_name VARCHAR(100) NULL COMMENT '구매자 수령인 이름',
+  buyer_address_line VARCHAR(255) NULL COMMENT '구매자 배송 주소',
+  buyer_address_detail VARCHAR(150) NULL COMMENT '구매자 상세 주소',
+  buyer_postcode VARCHAR(20) NULL COMMENT '구매자 우편번호',
+  customs_clearance_code VARCHAR(30) NULL COMMENT '통관고유부호 (해외 통관용)',
+  seller_recipient_name VARCHAR(100) NULL COMMENT '판매자(반송) 수령인 이름',
+  seller_address_line VARCHAR(255) NULL COMMENT '판매자 주소',
+  seller_address_detail VARCHAR(150) NULL COMMENT '판매자 상세 주소',
+  seller_postcode VARCHAR(20) NULL COMMENT '판매자 우편번호',
+  cancel_reason_code VARCHAR(40) NULL COMMENT '취소 사유 코드',
+  cancel_detail VARCHAR(500) NULL COMMENT '취소 상세 설명',
+  canceled_by_uuid CHAR(36) NULL COMMENT '취소를 요청/실행한 회원 UUID',
+  accept_due_at DATETIME(6) NULL COMMENT '판매자 수락 기한',
+  accepted_at DATETIME(6) NULL COMMENT '판매자 수락 시각',
+  paid_at DATETIME(6) NULL COMMENT '결제 완료 시각',
+  delivered_at DATETIME(6) NULL COMMENT '배송 완료 시각',
+  confirm_due_at DATETIME(6) NULL COMMENT '구매 확정 기한 (보통 배송완료+N일)',
+  confirmed_at DATETIME(6) NULL COMMENT '구매 확정 시각',
+  cancel_requested_at DATETIME(6) NULL COMMENT '취소 요청 시각',
+  canceled_at DATETIME(6) NULL COMMENT '취소 확정 시각',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_trade_uuid (trade_uuid),
+  KEY ix_trade_buyer (buyer_uuid, phase, created_at),
+  KEY ix_trade_seller (seller_uuid, phase, created_at),
+  KEY ix_trade_product (product_uuid),
+  KEY ix_trade_accept_due (phase, accept_due_at),
+  KEY ix_trade_confirm_due (phase, confirm_due_at)
+) COMMENT='거래 원장. 정산 계좌 스냅샷(payout_*)은 정산 서비스 소유';
+
+-- -----------------------------------------------------
+-- trade_status_log: 거래 단계 이력
+-- -----------------------------------------------------
+CREATE TABLE trade_status_log (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  from_phase VARCHAR(32) NULL COMMENT '이전 단계 (최초면 NULL)',
+  to_phase VARCHAR(32) NOT NULL COMMENT '바뀐 단계',
+  actor_uuid CHAR(36) NULL COMMENT '누가 바꿨는지 (시스템 자동이면 NULL)',
+  reason_text VARCHAR(200) NULL COMMENT '짧은 메모',
+  trade_uuid CHAR(36) NOT NULL COMMENT '어느 거래 이력인지',
+  occurred_at DATETIME(6) NOT NULL COMMENT '단계 전환 시각',
+  PRIMARY KEY (id),
+  KEY ix_trade_status_log (trade_uuid, occurred_at)
+) COMMENT='거래 단계 이력';
+
+-- -----------------------------------------------------
+-- shipment: 배송(운송장)
+-- -----------------------------------------------------
+CREATE TABLE shipment (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  shipment_uuid CHAR(36) NOT NULL COMMENT '배송 공개 식별자',
+  trade_uuid CHAR(36) NOT NULL COMMENT '어느 거래의 배송인지 (거래당 1개)',
+  courier_name VARCHAR(50) NOT NULL COMMENT '택배사',
+  tracking_number VARCHAR(64) NOT NULL COMMENT '운송장 번호',
+  status VARCHAR(20) NOT NULL DEFAULT 'READY' COMMENT '현재 상태 (READY / SHIPPED / DELIVERED 등)',
+  shipped_at DATETIME(6) NULL COMMENT '출고(발송) 시각',
+  delivered_at DATETIME(6) NULL COMMENT '배송 완료 시각 (완료 전엔 NULL)',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_shipment_uuid (shipment_uuid),
+  UNIQUE KEY uk_shipment_trade (trade_uuid),
+  KEY ix_shipment_tracking (courier_name, tracking_number)
+) COMMENT='거래당 배송 하나';
+
+-- -----------------------------------------------------
+-- shipment_checkpoint: 택배 스캔 이력
+-- -----------------------------------------------------
+CREATE TABLE shipment_checkpoint (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  shipment_uuid CHAR(36) NOT NULL COMMENT '어느 운송장 이력인지',
+  status_code VARCHAR(40) NOT NULL COMMENT '스캔 상태 코드',
+  description VARCHAR(255) NOT NULL COMMENT '집화완료, 배송출발 같은 설명',
+  occurred_at DATETIME(6) NOT NULL COMMENT '그 스캔이 일어난 시각',
+  PRIMARY KEY (id),
+  KEY ix_checkpoint_shipment (shipment_uuid, occurred_at)
+) COMMENT='택배사 조회 스캔 이력';
+
+-- -----------------------------------------------------
+-- seed: 취소 사유
+-- -----------------------------------------------------
+INSERT INTO cancel_reason (reason_code, label, sort_order) VALUES
+  ('CHANGED_MIND', '단순 변심', 10),
+  ('NOT_AS_DESCRIBED', '상품 설명과 다름', 20),
+  ('DAMAGED', '파손 또는 하자', 30),
+  ('SELLER_UNRESPONSIVE', '판매자 미응답', 40),
+  ('OTHER', '기타', 50);

@@ -2,6 +2,7 @@
 
 > 현재는 테이블 연동 전 API 골격 단계다. Service는 stub이며 DB 확정 후 구현한다.
 > 회원 식별은 Gateway 연동 전 `X-Member-UUID` 헤더로 받는다.
+> 금액 단위는 USD 단일 통화다. (currencyCode 필드를 두지 않는다)
 
 | 요구사항 이름 | HTTP 메소드 | Version | URI | 비고 |
 |---|---|---|---|---|

@@ -42,6 +42,10 @@ ReSpark(글로벌 완구 중고거래 플랫폼)의 **구매/배송 서비스**�
 backend-purchase-delivery
 ├── .github/workflows/
 ├── docs/
+│   ├── project-overview.md
+│   ├── feature-spec.md
+│   ├── api-spec.md
+│   └── schema.sql            # trade / shipment 등 구매·배송 DDL
 └── src/main/java/com/spark/backend_purchase_delivery/
     └── BackendPurchaseDeliveryApplication.java
 ```

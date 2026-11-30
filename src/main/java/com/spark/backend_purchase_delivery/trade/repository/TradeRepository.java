@@ -13,7 +13,13 @@ public interface TradeRepository extends JpaRepository<Trade, Long> {
 
     Optional<Trade> findByTradeUuid(UUID tradeUuid);
 
-    List<Trade> findByBuyerUuidAndPhaseInOrderByCreatedAtDesc(UUID buyerUuid, Collection<TradePhase> phases);
+    List<Trade> findByBuyerUuidAndPhaseInAndPaidAtIsNotNullOrderByCreatedAtDesc(
+            UUID buyerUuid,
+            Collection<TradePhase> phases
+    );
 
-    List<Trade> findBySellerUuidAndPhaseInOrderByCreatedAtDesc(UUID sellerUuid, Collection<TradePhase> phases);
+    List<Trade> findBySellerUuidAndPhaseInAndPaidAtIsNotNullOrderByCreatedAtDesc(
+            UUID sellerUuid,
+            Collection<TradePhase> phases
+    );
 }

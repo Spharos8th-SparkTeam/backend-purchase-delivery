@@ -26,7 +26,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class TradeService {
 
-    // 결제 완료 이후 내역에만 노출 (수락/결제 대기 제외)
+    // 결제 완료 이후 내역만 노출 (수락/결제 대기 제외, 결제 전 취소는 paidAt으로 제외)
     private static final Set<TradePhase> LIST_VISIBLE_PHASES = EnumSet.of(
             TradePhase.PAID,
             TradePhase.SHIPPING,
@@ -40,14 +40,16 @@ public class TradeService {
     private final TradeStatusLogRepository tradeStatusLogRepository;
 
     public List<TradeSummaryResponse> getPurchaseTrades(UUID memberId) {
-        return tradeRepository.findByBuyerUuidAndPhaseInOrderByCreatedAtDesc(memberId, LIST_VISIBLE_PHASES)
+        return tradeRepository
+                .findByBuyerUuidAndPhaseInAndPaidAtIsNotNullOrderByCreatedAtDesc(memberId, LIST_VISIBLE_PHASES)
                 .stream()
                 .map(this::toSummary)
                 .toList();
     }
 
     public List<TradeSummaryResponse> getSellTrades(UUID memberId) {
-        return tradeRepository.findBySellerUuidAndPhaseInOrderByCreatedAtDesc(memberId, LIST_VISIBLE_PHASES)
+        return tradeRepository
+                .findBySellerUuidAndPhaseInAndPaidAtIsNotNullOrderByCreatedAtDesc(memberId, LIST_VISIBLE_PHASES)
                 .stream()
                 .map(this::toSummary)
                 .toList();

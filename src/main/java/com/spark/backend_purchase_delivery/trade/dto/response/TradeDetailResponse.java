@@ -25,9 +25,7 @@ public class TradeDetailResponse {
     private String productThumbnailKey;
     private BigDecimal productPriceAmount;
     private BigDecimal deliveryFeeAmount;
-    private String currencyCode;
     private String buyerRecipientName;
-    private String buyerPhone;
     private String buyerAddressLine;
     private String buyerAddressDetail;
     private String buyerPostcode;

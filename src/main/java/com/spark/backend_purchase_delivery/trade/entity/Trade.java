@@ -1,0 +1,149 @@
+package com.spark.backend_purchase_delivery.trade.entity;
+
+import com.spark.backend_purchase_delivery.common.entity.BaseEntity;
+import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
+import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Getter
+@Entity
+@Table(name = "trade")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Trade extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "trade_uuid", length = 36, nullable = false, unique = true)
+    private UUID tradeUuid;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "product_uuid", length = 36, nullable = false)
+    private UUID productUuid;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "seller_uuid", length = 36, nullable = false)
+    private UUID sellerUuid;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "buyer_uuid", length = 36, nullable = false)
+    private UUID buyerUuid;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "phase", length = 32, nullable = false)
+    private TradePhase phase;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", length = 32, nullable = false)
+    private TradePaymentStatus paymentStatus;
+
+    @Column(name = "seller_nickname", length = 30, nullable = false)
+    private String sellerNickname;
+
+    @Column(name = "buyer_nickname", length = 30, nullable = false)
+    private String buyerNickname;
+
+    @Column(name = "seller_email", length = 254, nullable = false)
+    private String sellerEmail;
+
+    @Column(name = "buyer_email", length = 254, nullable = false)
+    private String buyerEmail;
+
+    @Column(name = "product_title", length = 100, nullable = false)
+    private String productTitle;
+
+    @Column(name = "product_thumbnail_key", length = 255, nullable = false)
+    private String productThumbnailKey;
+
+    @Column(name = "product_price_amount", precision = 12, scale = 2, nullable = false)
+    private BigDecimal productPriceAmount;
+
+    @Column(name = "delivery_fee_amount", precision = 12, scale = 2, nullable = false)
+    private BigDecimal deliveryFeeAmount;
+
+    @Column(name = "membership_applied", nullable = false)
+    private boolean membershipApplied;
+
+    @Column(name = "buyer_recipient_name", length = 100)
+    private String buyerRecipientName;
+
+    @Column(name = "buyer_address_line", length = 255)
+    private String buyerAddressLine;
+
+    @Column(name = "buyer_address_detail", length = 150)
+    private String buyerAddressDetail;
+
+    @Column(name = "buyer_postcode", length = 20)
+    private String buyerPostcode;
+
+    @Column(name = "customs_clearance_code", length = 30)
+    private String customsClearanceCode;
+
+    @Column(name = "seller_recipient_name", length = 100)
+    private String sellerRecipientName;
+
+    @Column(name = "seller_address_line", length = 255)
+    private String sellerAddressLine;
+
+    @Column(name = "seller_address_detail", length = 150)
+    private String sellerAddressDetail;
+
+    @Column(name = "seller_postcode", length = 20)
+    private String sellerPostcode;
+
+    @Column(name = "cancel_reason_code", length = 40)
+    private String cancelReasonCode;
+
+    @Column(name = "cancel_detail", length = 500)
+    private String cancelDetail;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "canceled_by_uuid", length = 36)
+    private UUID canceledByUuid;
+
+    @Column(name = "accept_due_at")
+    private LocalDateTime acceptDueAt;
+
+    @Column(name = "accepted_at")
+    private LocalDateTime acceptedAt;
+
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    @Column(name = "confirm_due_at")
+    private LocalDateTime confirmDueAt;
+
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    @Column(name = "cancel_requested_at")
+    private LocalDateTime cancelRequestedAt;
+
+    @Column(name = "canceled_at")
+    private LocalDateTime canceledAt;
+
+    public boolean isParticipant(UUID memberId) {
+        return buyerUuid.equals(memberId) || sellerUuid.equals(memberId);
+    }
+}

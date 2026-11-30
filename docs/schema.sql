@@ -2,6 +2,14 @@
 -- 소유 테이블: cancel_reason, trade, trade_status_log, shipment, shipment_checkpoint
 -- ERD에서는 created_at/updated_at 을 BaseEntity 공통으로 생략한다.
 -- 물리 DDL에는 JPA BaseEntity 매핑을 위해 trade, shipment 에만 둔다.
+--
+-- [식별자 정책]
+-- 팀 합의에 따라 서비스 내부 연관도 UUID 컬럼으로 둔다.
+-- (trade_status_log.trade_uuid, shipment.trade_uuid, shipment_checkpoint.shipment_uuid)
+-- id BIGINT 는 테이블 PK 전용이며, 동일 서비스 연관을 Long FK 로 바꾸지 않는다.
+--
+-- [통화 정책]
+-- 금액 단위는 USD 단일 통화다. trade 에 currency_code 컬럼을 두지 않는다.
 
 CREATE DATABASE IF NOT EXISTS trade
   DEFAULT CHARACTER SET utf8mb4
@@ -38,8 +46,8 @@ CREATE TABLE trade (
   buyer_email VARCHAR(254) NOT NULL COMMENT '구매자 이메일 스냅샷',
   product_title VARCHAR(100) NOT NULL COMMENT '상품명 스냅샷',
   product_thumbnail_key VARCHAR(255) NOT NULL COMMENT '상품 대표 이미지 키 스냅샷',
-  product_price_amount DECIMAL(12,2) NOT NULL COMMENT '상품 가격 스냅샷',
-  delivery_fee_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '배송비 스냅샷',
+  product_price_amount DECIMAL(12,2) NOT NULL COMMENT '상품 가격 스냅샷 (USD)',
+  delivery_fee_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '배송비 스냅샷 (USD)',
   membership_applied TINYINT(1) NOT NULL DEFAULT 0 COMMENT '결제 시 멤버십 적용 여부',
   buyer_recipient_name VARCHAR(100) NULL COMMENT '구매자 수령인 이름',
   buyer_address_line VARCHAR(255) NULL COMMENT '구매자 배송 주소',
@@ -82,8 +90,9 @@ CREATE TABLE trade_status_log (
   actor_uuid CHAR(36) NULL COMMENT '누가 바꿨는지 (시스템 자동이면 NULL)',
   reason_text VARCHAR(200) NULL COMMENT '짧은 메모',
   trade_uuid CHAR(36) NOT NULL COMMENT '어느 거래 이력인지',
+  occurred_at DATETIME(6) NOT NULL COMMENT '단계 전환 시각',
   PRIMARY KEY (id),
-  KEY ix_trade_status_log (trade_uuid, id)
+  KEY ix_trade_status_log (trade_uuid, occurred_at)
 ) COMMENT='거래 단계 이력';
 
 -- -----------------------------------------------------

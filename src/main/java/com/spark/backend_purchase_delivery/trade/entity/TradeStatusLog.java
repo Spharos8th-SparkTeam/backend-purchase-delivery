@@ -49,4 +49,22 @@ public class TradeStatusLog {
 
     @Column(name = "occurred_at", nullable = false)
     private LocalDateTime occurredAt;
+
+    public static TradeStatusLog record(
+            TradePhase fromPhase,
+            TradePhase toPhase,
+            UUID actorUuid,
+            String reasonText,
+            UUID tradeUuid,
+            LocalDateTime occurredAt
+    ) {
+        TradeStatusLog log = new TradeStatusLog();
+        log.fromPhase = fromPhase;
+        log.toPhase = toPhase;
+        log.actorUuid = actorUuid;
+        log.reasonText = reasonText;
+        log.tradeUuid = tradeUuid;
+        log.occurredAt = occurredAt;
+        return log;
+    }
 }

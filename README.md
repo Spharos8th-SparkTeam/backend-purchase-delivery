@@ -25,6 +25,7 @@ ReSpark(글로벌 완구 중고거래 플랫폼)의 **구매/배송 서비스**�
 | 데이터베이스 | MySQL, Spring Data JPA |
 | 보안 | Gateway JWT 검증 · 서비스는 비즈니스 권한 검증 |
 | API 문서 | springdoc-openapi (Swagger UI) |
+| 서비스 등록 | Eureka Client |
 | 기타 | Lombok |
 | CI/CD | GitHub Actions, Docker |
 
@@ -65,6 +66,7 @@ backend-purchase-delivery
 | `DB_URL` | JDBC URL |
 | `DB_USERNAME` | DB 사용자 |
 | `DB_PASSWORD` | DB 비밀번호 |
+| `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE` | Eureka 주소. 없으면 `http://localhost:8761/eureka/` |
 
 ### 실행
 

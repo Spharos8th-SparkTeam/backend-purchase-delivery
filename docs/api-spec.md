@@ -17,6 +17,7 @@
 
 - 목록: 해당 회원의 거래 중 `REQUESTED` / `AWAITING_PAYMENT` 제외, `paidAt IS NOT NULL`만. 결제 전 취소(`CANCELED` + `paidAt` null)는 제외. 없으면 `[]`
 - 상세: 당사자만. 없으면 `TRADE_NOT_FOUND(404, 4400)`, 권한 없으면 `NOT_AUTHORIZED_OTHER(403, 4300)`
+- `tradeId` 또는 `X-Member-UUID` 형식이 UUID가 아니면 `INVALID_REQUEST(400, 4002)`. 응답은 `ErrorResponseDto`
 - 배송: 당사자만. 배송 없으면 `SHIPMENT_NOT_FOUND(404, 4401)`
 
 ## stub 동작

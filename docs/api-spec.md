@@ -22,4 +22,5 @@
 - 배송: 당사자만. 배송 없으면 `SHIPMENT_NOT_FOUND(404, 4401)`
 - 구매 확정: 구매자만. 단계가 `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. 성공 시 `CONFIRMED`와 `confirmed_at`, 상태 이력 `구매 확정`
 - 취소 사유: `reasonCode`, `label`, `sortOrder`. 내부 id는 반환하지 않는다
-- 거래 취소: 당사자만. `REQUESTED` / `AWAITING_PAYMENT`는 `CANCELED`. `DELIVERED`는 `CANCEL_REQUESTED`. `PAID` / `SHIPPING` / `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유 코드가 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
+- 거래 취소: 당사자만. `REQUESTED` / `AWAITING_PAYMENT`는 `CANCELED`. `DELIVERED`는 `CANCEL_REQUESTED`. `PAID` / `SHIPPING` / `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유는 기준정보의 `reasonCode`로 저장. 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
+- 구매 확정과 배송 완료 후 취소는 같은 거래를 잠근 뒤 단계를 검사한다. 동시에 들어오면 하나만 성공하고 나머지는 `409`

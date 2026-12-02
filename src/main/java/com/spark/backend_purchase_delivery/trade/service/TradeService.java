@@ -7,6 +7,7 @@ import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionRespons
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
+import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
@@ -78,7 +79,7 @@ public class TradeService {
 
     @Transactional
     public TradeActionResponse confirmTrade(UUID tradeId, UUID memberId) {
-        Trade trade = getTradeOrThrow(tradeId);
+        Trade trade = getTradeForUpdate(tradeId);
         if (!trade.isBuyer(memberId)) {
             throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
         }
@@ -102,21 +103,20 @@ public class TradeService {
 
     @Transactional
     public TradeActionResponse cancelTrade(UUID tradeId, UUID memberId, TradeCancelRequest request) {
-        Trade trade = getTradeOrThrow(tradeId);
+        Trade trade = getTradeForUpdate(tradeId);
         validateParticipant(trade, memberId);
-        if (!cancelReasonRepository.existsByReasonCode(request.getCancelReasonCode())) {
-            throw new BusinessException(ErrorCode.CANCEL_REASON_NOT_FOUND);
-        }
+        CancelReason reason = cancelReasonRepository.findByReasonCode(request.getCancelReasonCode())
+                .orElseThrow(() -> new BusinessException(ErrorCode.CANCEL_REASON_NOT_FOUND));
 
         LocalDateTime now = LocalDateTime.now();
         TradePhase fromPhase = trade.getPhase();
         if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
-            trade.markCanceled(memberId, request.getCancelReasonCode(), request.getCancelDetail(), now);
+            trade.markCanceled(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
             return actionResponse(trade, "거래가 취소되었습니다");
         }
         if (fromPhase == TradePhase.DELIVERED) {
-            trade.markCancelRequested(memberId, request.getCancelReasonCode(), request.getCancelDetail(), now);
+            trade.markCancelRequested(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCEL_REQUESTED, memberId, "취소 요청", trade.getTradeUuid(), now);
             return actionResponse(trade, "취소 요청이 접수되었습니다");
         }
@@ -125,6 +125,11 @@ public class TradeService {
 
     private Trade getTradeOrThrow(UUID tradeId) {
         return tradeRepository.findByTradeUuid(tradeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TRADE_NOT_FOUND));
+    }
+
+    private Trade getTradeForUpdate(UUID tradeId) {
+        return tradeRepository.findByTradeUuidForUpdate(tradeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TRADE_NOT_FOUND));
     }
 

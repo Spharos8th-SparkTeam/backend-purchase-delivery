@@ -50,7 +50,7 @@ class TradeServiceConfirmTest {
     @Test
     void buyerConfirmsDeliveredTrade() throws Exception {
         Trade trade = trade(TradePhase.DELIVERED);
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
         TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
 
@@ -72,7 +72,7 @@ class TradeServiceConfirmTest {
 
     @Test
     void sellerCannotConfirm() throws Exception {
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.DELIVERED)));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.DELIVERED)));
 
         assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, sellerId))
                 .isInstanceOf(BusinessException.class)
@@ -83,7 +83,7 @@ class TradeServiceConfirmTest {
 
     @Test
     void onlyDeliveredTradeCanBeConfirmed() throws Exception {
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.PAID)));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.PAID)));
 
         assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
                 .isInstanceOf(BusinessException.class)
@@ -94,7 +94,7 @@ class TradeServiceConfirmTest {
 
     @Test
     void missingTradeReturnsNotFound() {
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.empty());
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
                 .isInstanceOf(BusinessException.class)

@@ -4,6 +4,7 @@ import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
+import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
@@ -53,13 +54,14 @@ class TradeServiceCancelTest {
     @Test
     void cancelsBeforePayment() throws Exception {
         Trade trade = trade(TradePhase.REQUESTED);
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
-        when(cancelReasonRepository.existsByReasonCode("CHANGED_MIND")).thenReturn(true);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
 
         TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
 
         assertThat(response.getPhase()).isEqualTo(TradePhase.CANCELED);
         assertThat(response.getMessage()).isEqualTo("거래가 취소되었습니다");
+        assertThat(trade.getCancelReasonCode()).isEqualTo("CHANGED_MIND");
         assertThat(trade.getCanceledAt()).isNotNull();
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.CANCELED);
         assertThat(savedLog().getToPhase()).isEqualTo(TradePhase.CANCELED);
@@ -68,8 +70,8 @@ class TradeServiceCancelTest {
     @Test
     void requestsCancelAfterDelivery() throws Exception {
         Trade trade = trade(TradePhase.DELIVERED);
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
-        when(cancelReasonRepository.existsByReasonCode("CHANGED_MIND")).thenReturn(true);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
 
         TradeActionResponse response = tradeService.cancelTrade(tradeId, sellerId, request());
 
@@ -82,9 +84,9 @@ class TradeServiceCancelTest {
 
     @Test
     void rejectsPaidShippingAndConfirmed() throws Exception {
-        when(cancelReasonRepository.existsByReasonCode("CHANGED_MIND")).thenReturn(true);
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
         for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING, TradePhase.CONFIRMED}) {
-            when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(phase)));
+            when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(phase)));
             assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
                     .isInstanceOf(BusinessException.class)
                     .extracting(ex -> ((BusinessException) ex).getErrorCode())
@@ -95,19 +97,19 @@ class TradeServiceCancelTest {
 
     @Test
     void rejectsNonParticipant() throws Exception {
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, otherId, request()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
-        verify(cancelReasonRepository, never()).existsByReasonCode(any());
+        verify(cancelReasonRepository, never()).findByReasonCode(any());
     }
 
     @Test
     void rejectsUnknownReason() throws Exception {
-        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
-        when(cancelReasonRepository.existsByReasonCode("CHANGED_MIND")).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
                 .isInstanceOf(BusinessException.class)
@@ -115,9 +117,19 @@ class TradeServiceCancelTest {
                 .isEqualTo(ErrorCode.CANCEL_REASON_NOT_FOUND);
     }
 
+    private CancelReason reason() throws Exception {
+        Constructor<CancelReason> constructor = CancelReason.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        CancelReason reason = constructor.newInstance();
+        Field field = CancelReason.class.getDeclaredField("reasonCode");
+        field.setAccessible(true);
+        field.set(reason, "CHANGED_MIND");
+        return reason;
+    }
+
     private TradeCancelRequest request() {
         TradeCancelRequest request = new TradeCancelRequest();
-        request.setCancelReasonCode("CHANGED_MIND");
+        request.setCancelReasonCode("changed_mind");
         request.setCancelDetail("단순 변심");
         return request;
     }

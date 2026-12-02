@@ -1,0 +1,121 @@
+package com.spark.backend_purchase_delivery.trade.service;
+
+import com.spark.backend_purchase_delivery.common.error.BusinessException;
+import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
+import com.spark.backend_purchase_delivery.trade.entity.Trade;
+import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
+import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
+import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TradeServiceConfirmTest {
+
+    @Mock
+    private TradeRepository tradeRepository;
+
+    @Mock
+    private TradeStatusLogRepository tradeStatusLogRepository;
+
+    @Mock
+    private CancelReasonRepository cancelReasonRepository;
+
+    @InjectMocks
+    private TradeService tradeService;
+
+    private final UUID tradeId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private final UUID buyerId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+    @Test
+    void buyerConfirmsDeliveredTrade() throws Exception {
+        Trade trade = trade(TradePhase.DELIVERED);
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
+
+        TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
+
+        assertThat(response.getTradeId()).isEqualTo(tradeId);
+        assertThat(response.getPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(response.getMessage()).isEqualTo("구매가 확정되었습니다");
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(trade.getConfirmedAt()).isNotNull();
+
+        ArgumentCaptor<TradeStatusLog> captor = ArgumentCaptor.forClass(TradeStatusLog.class);
+        verify(tradeStatusLogRepository).save(captor.capture());
+        TradeStatusLog log = captor.getValue();
+        assertThat(log.getFromPhase()).isEqualTo(TradePhase.DELIVERED);
+        assertThat(log.getToPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(log.getActorUuid()).isEqualTo(buyerId);
+        assertThat(log.getReasonText()).isEqualTo("구매 확정");
+        assertThat(log.getTradeUuid()).isEqualTo(tradeId);
+    }
+
+    @Test
+    void sellerCannotConfirm() throws Exception {
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.DELIVERED)));
+
+        assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, sellerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
+        verify(tradeStatusLogRepository, never()).save(any());
+    }
+
+    @Test
+    void onlyDeliveredTradeCanBeConfirmed() throws Exception {
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.PAID)));
+
+        assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_CONFIRMABLE);
+        verify(tradeStatusLogRepository, never()).save(any());
+    }
+
+    @Test
+    void missingTradeReturnsNotFound() {
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_FOUND);
+    }
+
+    private Trade trade(TradePhase phase) throws Exception {
+        Constructor<Trade> constructor = Trade.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Trade trade = constructor.newInstance();
+        set(trade, "tradeUuid", tradeId);
+        set(trade, "buyerUuid", buyerId);
+        set(trade, "sellerUuid", sellerId);
+        set(trade, "phase", phase);
+        return trade;
+    }
+
+    private void set(Trade trade, String name, Object value) throws Exception {
+        Field field = Trade.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(trade, value);
+    }
+}

@@ -146,4 +146,30 @@ public class Trade extends BaseEntity {
     public boolean isParticipant(UUID memberId) {
         return buyerUuid.equals(memberId) || sellerUuid.equals(memberId);
     }
+
+    public boolean isBuyer(UUID memberId) {
+        return buyerUuid.equals(memberId);
+    }
+
+    public void markConfirmed(LocalDateTime confirmedAt) {
+        this.phase = TradePhase.CONFIRMED;
+        this.confirmedAt = confirmedAt;
+    }
+
+    public void markCanceled(UUID memberId, String reasonCode, String detail, LocalDateTime canceledAt) {
+        this.phase = TradePhase.CANCELED;
+        this.paymentStatus = TradePaymentStatus.CANCELED;
+        this.cancelReasonCode = reasonCode;
+        this.cancelDetail = detail;
+        this.canceledByUuid = memberId;
+        this.canceledAt = canceledAt;
+    }
+
+    public void markCancelRequested(UUID memberId, String reasonCode, String detail, LocalDateTime requestedAt) {
+        this.phase = TradePhase.CANCEL_REQUESTED;
+        this.cancelReasonCode = reasonCode;
+        this.cancelDetail = detail;
+        this.canceledByUuid = memberId;
+        this.cancelRequestedAt = requestedAt;
+    }
 }

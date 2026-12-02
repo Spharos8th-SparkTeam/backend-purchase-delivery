@@ -1,0 +1,11 @@
+.git
+.github
+.gradle
+.cursor
+.idea
+build
+docs
+*.md
+.env
+.env.*
+!.env.example

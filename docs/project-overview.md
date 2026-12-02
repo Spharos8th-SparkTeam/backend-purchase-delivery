@@ -24,4 +24,5 @@
 | 빌드 | Gradle |
 | 데이터베이스 | MySQL, Spring Data JPA |
 | API 문서 | springdoc-openapi (Swagger UI) |
+| 서비스 등록 | Eureka Client |
 | CI/CD | GitHub Actions, Docker |

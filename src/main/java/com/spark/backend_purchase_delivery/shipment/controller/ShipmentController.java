@@ -1,7 +1,6 @@
 package com.spark.backend_purchase_delivery.shipment.controller;
 
-import com.spark.backend_purchase_delivery.common.error.BusinessException;
-import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.common.auth.LoginMember;
 import com.spark.backend_purchase_delivery.shipment.dto.response.ShipmentResponse;
 import com.spark.backend_purchase_delivery.shipment.service.ShipmentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +22,7 @@ import java.util.UUID;
 public class ShipmentController {
 
     private final ShipmentService shipmentService;
+    private final LoginMember loginMember;
 
     @Operation(summary = "배송 조회")
     @GetMapping("/{tradeId}/shipments")
@@ -30,9 +30,7 @@ public class ShipmentController {
             @PathVariable UUID tradeId,
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        if (memberId == null) {
-            throw new BusinessException(ErrorCode.MISSING_MEMBER_UUID);
-        }
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(shipmentService.getShipmentByTradeId(tradeId, memberId));
     }
 }

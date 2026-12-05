@@ -1,5 +1,8 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
+import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.ProductClient;
+import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
@@ -42,6 +45,15 @@ class TradeServiceCancelTest {
 
     @Mock
     private CancelReasonRepository cancelReasonRepository;
+
+    @Mock
+    private ProductClient productClient;
+
+    @Mock
+    private UserClient userClient;
+
+    @Mock
+    private ChatClient chatClient;
 
     @InjectMocks
     private TradeService tradeService;

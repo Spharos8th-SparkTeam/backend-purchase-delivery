@@ -14,6 +14,11 @@ spring:
     database-platform: org.hibernate.dialect.H2Dialect
     open-in-view: false
 
+clients:
+  product-base-url: http://backend-product
+  user-base-url: http://user-service
+  chat-base-url: http://backend-chat
+
 eureka:
   client:
     enabled: false

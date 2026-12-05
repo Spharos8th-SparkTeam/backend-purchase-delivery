@@ -55,6 +55,7 @@ dependencies {
 
 	// Eureka
 	implementation 'org.springframework.cloud:spring-cloud-starter-netflix-eureka-client'
+	implementation 'org.springframework.cloud:spring-cloud-starter-loadbalancer'
 
 	// Test DB (contextLoads가 로컬/운영 DB에 의존하지 않도록)
 	testRuntimeOnly 'com.h2database:h2'

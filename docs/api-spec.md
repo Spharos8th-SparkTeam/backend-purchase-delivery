@@ -6,6 +6,7 @@
 
 | 요구사항 이름 | HTTP 메소드 | Version | URI | 비고 |
 |---|---|---|---|---|
+| 구매 신청 | POST | /api/v1 | /orders | Header: X-Member-UUID. body: productId, chatRoomId. 상품 상세와 회원 프로필을 조회한 뒤 REQUESTED 거래를 만들고 채팅 시스템 메시지를 보낸다 |
 | 구매 내역 목록 조회 | GET | /api/v1 | /orders | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 판매 내역 목록 조회 | GET | /api/v1 | /orders/sell | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs 포함 |

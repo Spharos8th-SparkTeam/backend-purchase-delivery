@@ -2,6 +2,7 @@ package com.spark.backend_purchase_delivery.trade.controller;
 
 import com.spark.backend_purchase_delivery.common.auth.LoginMember;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
@@ -30,6 +31,16 @@ public class TradeController {
 
     private final TradeService tradeService;
     private final LoginMember loginMember;
+
+    @Operation(summary = "구매 신청")
+    @PostMapping
+    public ResponseEntity<TradeActionResponse> requestTrade(
+            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Valid @RequestBody TradeRequest request
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.requestTrade(memberId, request));
+    }
 
     @Operation(summary = "구매 내역 목록 조회")
     @GetMapping

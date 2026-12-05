@@ -1,8 +1,14 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
+import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
+import com.spark.backend_purchase_delivery.common.client.ProductClient;
+import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
+import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
@@ -44,9 +50,63 @@ public class TradeService {
             TradePhase.CANCELED
     );
 
+    private static final String ON_SALE = "ON_SALE";
+
     private final TradeRepository tradeRepository;
     private final TradeStatusLogRepository tradeStatusLogRepository;
     private final CancelReasonRepository cancelReasonRepository;
+    private final ProductClient productClient;
+    private final UserClient userClient;
+    private final ChatClient chatClient;
+
+    @Transactional
+    public TradeActionResponse requestTrade(UUID buyerId, TradeRequest request) {
+        ProductSnapshot product = productClient.getProduct(request.getProductId());
+        if (!ON_SALE.equals(product.status())) {
+            throw new BusinessException(ErrorCode.PRODUCT_NOT_ON_SALE);
+        }
+        if (buyerId.equals(product.sellerId())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        if (product.title() == null || product.title().isBlank()
+                || product.thumbnailFileName() == null || product.thumbnailFileName().isBlank()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+
+        MemberSnapshot buyer = userClient.getUser(buyerId);
+        MemberSnapshot seller = userClient.getUser(product.sellerId());
+        Trade trade = Trade.request(
+                buyerId,
+                product.sellerId(),
+                product.productId(),
+                product.title(),
+                product.thumbnailFileName(),
+                product.price(),
+                buyer.nickname(),
+                buyer.email(),
+                seller.nickname(),
+                seller.email()
+        );
+        tradeRepository.save(trade);
+        tradeStatusLogRepository.save(TradeStatusLog.record(
+                null,
+                TradePhase.REQUESTED,
+                buyerId,
+                "구매 신청",
+                trade.getTradeUuid(),
+                LocalDateTime.now()
+        ));
+        chatClient.notifyPurchaseRequest(
+                request.getChatRoomId(),
+                trade.getTradeUuid(),
+                purchaseRequestContent(product)
+        );
+        return TradeActionResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(TradePhase.REQUESTED)
+                .message("구매를 신청했습니다")
+                .build();
+    }
 
     public List<TradeSummaryResponse> getPurchaseTrades(UUID memberId) {
         return tradeRepository
@@ -202,6 +262,13 @@ public class TradeService {
                 .updatedAt(trade.getUpdatedAt())
                 .statusLogs(statusLogs)
                 .build();
+    }
+
+    private String purchaseRequestContent(ProductSnapshot product) {
+        return product.title()
+                + " · $"
+                + product.price().stripTrailingZeros().toPlainString()
+                + " 구매를 신청합니다. 판매 승인을 부탁드려요.";
     }
 
     private TradeStatusLogResponse toStatusLog(TradeStatusLog log) {

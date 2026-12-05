@@ -1,0 +1,143 @@
+package com.spark.backend_purchase_delivery.trade.controller;
+
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.SecretKey;
+import java.util.Base64;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class TradeActionIntegrationTest {
+
+    private static final String BUYER_ID = "11111111-1111-1111-1111-111111111111";
+    private static final String SELLER_ID = "22222222-2222-2222-2222-222222222222";
+    private static final String DELIVERED_TRADE_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private static final String REQUESTED_TRADE_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private static final String PAID_TRADE_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    private static final String DELIVERED_CANCEL_TRADE_ID = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void setUp() {
+        jdbcTemplate.update(
+                "INSERT INTO cancel_reason (reason_code, label, sort_order) VALUES (?, ?, ?)",
+                "CHANGED_MIND", "단순 변심", 10
+        );
+        insertTrade(DELIVERED_TRADE_ID, "DELIVERED", "PAID");
+        insertTrade(REQUESTED_TRADE_ID, "REQUESTED", "PENDING");
+        insertTrade(PAID_TRADE_ID, "PAID", "PAID");
+        insertTrade(DELIVERED_CANCEL_TRADE_ID, "DELIVERED", "PAID");
+    }
+
+    @Test
+    void cancelReasonsConfirmAndCancel() throws Exception {
+        mockMvc.perform(get("/api/v1/cancel-reasons")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].reasonCode").value("CHANGED_MIND"))
+                .andExpect(jsonPath("$[0].label").value("단순 변심"));
+
+        mockMvc.perform(post("/api/v1/orders/" + DELIVERED_TRADE_ID + "/confirm")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("CONFIRMED"))
+                .andExpect(jsonPath("$.message").value("구매가 확정되었습니다"));
+
+        mockMvc.perform(post("/api/v1/orders/" + DELIVERED_TRADE_ID + "/cancel")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID))
+                        .contentType("application/json")
+                        .content("{\"cancelReasonCode\":\"CHANGED_MIND\",\"cancelDetail\":\"변심\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4901));
+
+        mockMvc.perform(post("/api/v1/orders/" + REQUESTED_TRADE_ID + "/cancel")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID))
+                        .contentType("application/json")
+                        .content("{\"cancelReasonCode\":\"CHANGED_MIND\",\"cancelDetail\":\"변심\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("CANCELED"))
+                .andExpect(jsonPath("$.message").value("거래가 취소되었습니다"));
+
+        mockMvc.perform(post("/api/v1/orders/" + PAID_TRADE_ID + "/cancel")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID))
+                        .contentType("application/json")
+                        .content("{\"cancelReasonCode\":\"CHANGED_MIND\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4901));
+
+        mockMvc.perform(post("/api/v1/orders/" + DELIVERED_CANCEL_TRADE_ID + "/cancel")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID))
+                        .contentType("application/json")
+                        .content("{\"cancelReasonCode\":\"CHANGED_MIND\",\"cancelDetail\":\"파손\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("CANCEL_REQUESTED"))
+                .andExpect(jsonPath("$.message").value("취소 요청이 접수되었습니다"));
+
+        mockMvc.perform(post("/api/v1/orders/" + PAID_TRADE_ID + "/confirm")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+    }
+
+    private static String token(String memberId) {
+        SecretKey key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(
+                "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
+        ));
+        return Jwts.builder().subject(memberId).signWith(key).compact();
+    }
+
+    private void insertTrade(String tradeId, String phase, String paymentStatus) {
+        jdbcTemplate.update("""
+                INSERT INTO trade (
+                    trade_uuid, product_uuid, seller_uuid, buyer_uuid,
+                    phase, payment_status,
+                    seller_nickname, buyer_nickname, seller_email, buyer_email,
+                    product_title, product_thumbnail_key, product_price_amount,
+                    delivery_fee_amount, membership_applied
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                tradeId,
+                "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                SELLER_ID,
+                BUYER_ID,
+                phase,
+                paymentStatus,
+                "seller",
+                "buyer",
+                "seller@example.com",
+                "buyer@example.com",
+                "toy",
+                "products/toy.jpg",
+                10.00,
+                1.00,
+                false
+        );
+    }
+}

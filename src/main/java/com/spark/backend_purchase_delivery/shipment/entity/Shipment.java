@@ -52,4 +52,20 @@ public class Shipment extends BaseEntity {
 
     @Column(name = "delivered_at")
     private LocalDateTime deliveredAt;
+
+    public static Shipment register(
+            UUID tradeId,
+            String courierName,
+            String trackingNumber,
+            LocalDateTime shippedAt
+    ) {
+        Shipment shipment = new Shipment();
+        shipment.shipmentUuid = UUID.randomUUID();
+        shipment.tradeUuid = tradeId;
+        shipment.courierName = courierName;
+        shipment.trackingNumber = trackingNumber;
+        shipment.status = ShipmentStatus.SHIPPED;
+        shipment.shippedAt = shippedAt;
+        return shipment;
+    }
 }

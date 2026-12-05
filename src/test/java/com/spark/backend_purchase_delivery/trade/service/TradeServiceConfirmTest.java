@@ -94,8 +94,20 @@ class TradeServiceConfirmTest {
     }
 
     @Test
-    void onlyDeliveredTradeCanBeConfirmed() throws Exception {
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.PAID)));
+    void buyerConfirmsPaidTradeWithoutShipment() throws Exception {
+        Trade trade = trade(TradePhase.PAID);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
+
+        assertThat(response.getPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(trade.getDeliveredAt()).isNotNull();
+        assertThat(trade.getConfirmedAt()).isEqualTo(trade.getDeliveredAt());
+    }
+
+    @Test
+    void unpaidTradeCannotBeConfirmed() throws Exception {
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
 
         assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
                 .isInstanceOf(BusinessException.class)

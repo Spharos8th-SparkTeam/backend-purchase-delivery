@@ -87,8 +87,8 @@ class TradeActionIntegrationTest {
                         .header("X-Internal-Token", token(SELLER_ID))
                         .contentType("application/json")
                         .content("{\"cancelReasonCode\":\"CHANGED_MIND\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(4901));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("CANCEL_REQUESTED"));
 
         mockMvc.perform(post("/api/v1/orders/" + DELIVERED_CANCEL_TRADE_ID + "/cancel")
                         .header("X-Member-UUID", SELLER_ID)

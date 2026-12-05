@@ -95,15 +95,28 @@ class TradeServiceCancelTest {
     }
 
     @Test
-    void rejectsPaidShippingAndConfirmed() throws Exception {
+    void requestsCancelAfterPayment() throws Exception {
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
-        for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING, TradePhase.CONFIRMED}) {
-            when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(phase)));
-            assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
-                    .isInstanceOf(BusinessException.class)
-                    .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.TRADE_NOT_CANCELABLE);
+        for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING}) {
+            Trade trade = trade(phase);
+            when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+            TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
+
+            assertThat(response.getPhase()).isEqualTo(TradePhase.CANCEL_REQUESTED);
+            assertThat(trade.getCanceledAt()).isNull();
         }
+    }
+
+    @Test
+    void rejectsConfirmedCancel() throws Exception {
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.CONFIRMED)));
+
+        assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_CANCELABLE);
         verify(tradeStatusLogRepository, never()).save(any());
     }
 

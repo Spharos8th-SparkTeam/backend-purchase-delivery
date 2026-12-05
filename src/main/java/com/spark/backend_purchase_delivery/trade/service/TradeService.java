@@ -41,6 +41,18 @@ public class TradeService {
             TradePhase.AWAITING_PAYMENT
     );
 
+    private static final Set<TradePhase> ADMIN_CANCEL_PHASES = EnumSet.of(
+            TradePhase.PAID,
+            TradePhase.SHIPPING,
+            TradePhase.DELIVERED
+    );
+
+    private static final Set<TradePhase> CONFIRMABLE_PHASES = EnumSet.of(
+            TradePhase.PAID,
+            TradePhase.SHIPPING,
+            TradePhase.DELIVERED
+    );
+
     private static final Set<TradePhase> LIST_VISIBLE_PHASES = EnumSet.of(
             TradePhase.PAID,
             TradePhase.SHIPPING,
@@ -143,11 +155,23 @@ public class TradeService {
         if (!trade.isBuyer(memberId)) {
             throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
         }
-        if (trade.getPhase() != TradePhase.DELIVERED) {
+        if (!CONFIRMABLE_PHASES.contains(trade.getPhase())) {
             throw new BusinessException(ErrorCode.TRADE_NOT_CONFIRMABLE);
         }
 
         LocalDateTime confirmedAt = LocalDateTime.now();
+        TradePhase fromPhase = trade.getPhase();
+        if (fromPhase != TradePhase.DELIVERED) {
+            trade.markDelivered(confirmedAt);
+            saveStatusLog(
+                    fromPhase,
+                    TradePhase.DELIVERED,
+                    memberId,
+                    "수령 확인으로 배송 완료 처리",
+                    trade.getTradeUuid(),
+                    confirmedAt
+            );
+        }
         trade.markConfirmed(confirmedAt);
         saveStatusLog(
                 TradePhase.DELIVERED,
@@ -175,7 +199,7 @@ public class TradeService {
             saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
             return actionResponse(trade, "거래가 취소되었습니다");
         }
-        if (fromPhase == TradePhase.DELIVERED) {
+        if (ADMIN_CANCEL_PHASES.contains(fromPhase)) {
             trade.markCancelRequested(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCEL_REQUESTED, memberId, "취소 요청", trade.getTradeUuid(), now);
             return actionResponse(trade, "취소 요청이 접수되었습니다");

@@ -14,6 +14,7 @@ public enum ErrorCode {
     TRADE_NOT_CANCELABLE(409, 4901, "현재 단계에서는 거래를 취소할 수 없습니다"),
     TRADE_NOT_SHIPPABLE(409, 4903, "결제 완료된 거래만 운송장을 등록할 수 있습니다"),
     PRODUCT_NOT_ON_SALE(409, 4902, "판매중인 상품만 구매 신청할 수 있습니다"),
+    CHAT_ROOM_MISMATCH(409, 4905, "이 채팅방에서는 구매 신청할 수 없습니다"),
     PROFILE_NOT_AVAILABLE(403, 4301, "회원 프로필을 조회할 수 없습니다"),
     UPSTREAM_FAILED(502, 5200, "상품 또는 회원 정보를 조회하지 못했습니다"),
     TRADE_NOT_FOUND(404, 4400, "거래를 찾을 수 없습니다"),

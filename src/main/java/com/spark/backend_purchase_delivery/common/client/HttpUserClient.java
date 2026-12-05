@@ -14,12 +14,15 @@ import java.util.UUID;
 public class HttpUserClient implements UserClient {
 
     private final RestClient restClient;
+    private final String serviceApiToken;
 
     public HttpUserClient(
             RestClient restClient,
-            @Value("${clients.user-base-url}") String baseUrl
+            @Value("${clients.user-base-url}") String baseUrl,
+            @Value("${clients.service-api-token:}") String serviceApiToken
     ) {
         this.restClient = restClient.mutate().baseUrl(baseUrl).build();
+        this.serviceApiToken = serviceApiToken;
     }
 
     @Override
@@ -32,6 +35,26 @@ public class HttpUserClient implements UserClient {
                         || status.value() == HttpStatus.UNAUTHORIZED.value(), (request, response) -> {
                     throw new BusinessException(ErrorCode.PROFILE_NOT_AVAILABLE);
                 })
+                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                    throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+                })
+                .body(UserProfile.class);
+        if (body == null || body.nickname() == null || body.nickname().isBlank()
+                || body.email() == null || body.email().isBlank()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+        return new MemberSnapshot(userId, body.nickname(), body.email());
+    }
+
+    @Override
+    public MemberSnapshot getMemberSnapshot(UUID userId) {
+        if (serviceApiToken == null || serviceApiToken.isBlank()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+        UserProfile body = restClient.get()
+                .uri("/api/v1/internal/users/{userId}/snapshot", userId)
+                .header("X-Service-Token", serviceApiToken)
+                .retrieve()
                 .onStatus(HttpStatusCode::isError, (request, response) -> {
                     throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
                 })

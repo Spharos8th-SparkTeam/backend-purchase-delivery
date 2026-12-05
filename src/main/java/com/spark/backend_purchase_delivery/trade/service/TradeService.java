@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
 import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
@@ -15,12 +16,15 @@ import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResp
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
+import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,6 +74,8 @@ public class TradeService {
     private final ProductClient productClient;
     private final UserClient userClient;
     private final ChatClient chatClient;
+    private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public TradeActionResponse requestTrade(UUID buyerId, TradeRequest request) {
@@ -84,9 +90,18 @@ public class TradeService {
                 || product.thumbnailFileName() == null || product.thumbnailFileName().isBlank()) {
             throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
         }
+        ChatRoomSnapshot room = chatClient.getRoom(request.getChatRoomId());
+        if (!buyerId.equals(room.buyerId())
+                || !product.sellerId().equals(room.sellerId())
+                || !product.productId().equals(room.productId())) {
+            throw new BusinessException(ErrorCode.CHAT_ROOM_MISMATCH);
+        }
 
         MemberSnapshot buyer = userClient.getUser(buyerId);
-        MemberSnapshot seller = userClient.getUser(product.sellerId());
+        MemberSnapshot seller = userClient.getMemberSnapshot(product.sellerId());
+        if (buyer.userId().equals(seller.userId())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
         Trade trade = Trade.request(
                 buyerId,
                 product.sellerId(),
@@ -108,11 +123,12 @@ public class TradeService {
                 trade.getTradeUuid(),
                 LocalDateTime.now()
         ));
-        chatClient.notifyPurchaseRequest(
-                request.getChatRoomId(),
+        tradeMessageOutboxRepository.save(TradeMessageOutbox.pending(
                 trade.getTradeUuid(),
+                request.getChatRoomId(),
                 purchaseRequestContent(product)
-        );
+        ));
+        eventPublisher.publishEvent(new TradeRequested(trade.getTradeUuid()));
         return TradeActionResponse.builder()
                 .tradeId(trade.getTradeUuid())
                 .phase(TradePhase.REQUESTED)

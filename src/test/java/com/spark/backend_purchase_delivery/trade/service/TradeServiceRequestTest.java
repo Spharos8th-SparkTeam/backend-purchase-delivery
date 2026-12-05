@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
 import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
@@ -10,11 +11,15 @@ import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
+import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
+import com.spark.backend_purchase_delivery.trade.enums.OutboxStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -53,6 +58,12 @@ class TradeServiceRequestTest {
     @Mock
     private ChatClient chatClient;
 
+    @Mock
+    private TradeMessageOutboxRepository tradeMessageOutboxRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private TradeService tradeService;
 
@@ -64,8 +75,9 @@ class TradeServiceRequestTest {
     @Test
     void requestsTradeFromProductAndMember() {
         when(productClient.getProduct(productId)).thenReturn(product("ON_SALE"));
+        when(chatClient.getRoom(chatRoomId)).thenReturn(room());
         when(userClient.getUser(buyerId)).thenReturn(new MemberSnapshot(buyerId, "buyer", "buyer@example.com"));
-        when(userClient.getUser(sellerId)).thenReturn(new MemberSnapshot(sellerId, "seller", "seller@example.com"));
+        when(userClient.getMemberSnapshot(sellerId)).thenReturn(new MemberSnapshot(sellerId, "seller", "seller@example.com"));
 
         TradeActionResponse response = tradeService.requestTrade(buyerId, request());
 
@@ -82,11 +94,36 @@ class TradeServiceRequestTest {
         assertThat(trade.getDeliveryFeeAmount()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(trade.getSellerNickname()).isEqualTo("seller");
         assertThat(trade.getBuyerEmail()).isEqualTo("buyer@example.com");
-        verify(chatClient).notifyPurchaseRequest(
-                chatRoomId,
-                trade.getTradeUuid(),
+        assertThat(trade.getBuyerUuid()).isNotEqualTo(trade.getSellerUuid());
+        verify(userClient, never()).getUser(sellerId);
+
+        ArgumentCaptor<TradeMessageOutbox> outbox = ArgumentCaptor.forClass(TradeMessageOutbox.class);
+        verify(tradeMessageOutboxRepository).save(outbox.capture());
+        assertThat(outbox.getValue().getTradeUuid()).isEqualTo(trade.getTradeUuid());
+        assertThat(outbox.getValue().getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(outbox.getValue().getContent()).isEqualTo(
                 "Bleach figure · $42 구매를 신청합니다. 판매 승인을 부탁드려요."
         );
+        verify(eventPublisher).publishEvent(new TradeRequested(trade.getTradeUuid()));
+        verify(chatClient, never()).notifyPurchaseRequest(any(), any(), any());
+    }
+
+    @Test
+    void rejectsRoomForAnotherProduct() {
+        when(productClient.getProduct(productId)).thenReturn(product("ON_SALE"));
+        when(chatClient.getRoom(chatRoomId)).thenReturn(new ChatRoomSnapshot(
+                chatRoomId,
+                UUID.fromString("99999999-9999-9999-9999-999999999999"),
+                sellerId,
+                buyerId
+        ));
+
+        assertThatThrownBy(() -> tradeService.requestTrade(buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.CHAT_ROOM_MISMATCH);
+        verify(tradeRepository, never()).save(any());
+        verify(userClient, never()).getMemberSnapshot(any());
     }
 
     @Test
@@ -104,13 +141,14 @@ class TradeServiceRequestTest {
     @Test
     void doesNotSaveWhenSellerProfileIsUnavailable() {
         when(productClient.getProduct(productId)).thenReturn(product("ON_SALE"));
+        when(chatClient.getRoom(chatRoomId)).thenReturn(room());
         when(userClient.getUser(buyerId)).thenReturn(new MemberSnapshot(buyerId, "buyer", "buyer@example.com"));
-        when(userClient.getUser(sellerId)).thenThrow(new BusinessException(ErrorCode.PROFILE_NOT_AVAILABLE));
+        when(userClient.getMemberSnapshot(sellerId)).thenThrow(new BusinessException(ErrorCode.UPSTREAM_FAILED));
 
         assertThatThrownBy(() -> tradeService.requestTrade(buyerId, request()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.PROFILE_NOT_AVAILABLE);
+                .isEqualTo(ErrorCode.UPSTREAM_FAILED);
         verify(tradeRepository, never()).save(any());
     }
 
@@ -119,6 +157,10 @@ class TradeServiceRequestTest {
         request.setProductId(productId);
         request.setChatRoomId(chatRoomId);
         return request;
+    }
+
+    private ChatRoomSnapshot room() {
+        return new ChatRoomSnapshot(chatRoomId, productId, sellerId, buyerId);
     }
 
     private ProductSnapshot product(String status) {

@@ -5,4 +5,6 @@ import java.util.UUID;
 public interface UserClient {
 
     MemberSnapshot getUser(UUID userId);
+
+    MemberSnapshot getMemberSnapshot(UUID userId);
 }

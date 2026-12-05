@@ -143,12 +143,54 @@ public class Trade extends BaseEntity {
     @Column(name = "canceled_at")
     private LocalDateTime canceledAt;
 
+    public static Trade request(
+            UUID buyerId,
+            UUID sellerId,
+            UUID productId,
+            String productTitle,
+            String productThumbnailKey,
+            BigDecimal productPriceAmount,
+            String buyerNickname,
+            String buyerEmail,
+            String sellerNickname,
+            String sellerEmail
+    ) {
+        Trade trade = new Trade();
+        trade.tradeUuid = UUID.randomUUID();
+        trade.buyerUuid = buyerId;
+        trade.sellerUuid = sellerId;
+        trade.productUuid = productId;
+        trade.phase = TradePhase.REQUESTED;
+        trade.paymentStatus = TradePaymentStatus.PENDING;
+        trade.productTitle = productTitle;
+        trade.productThumbnailKey = productThumbnailKey;
+        trade.productPriceAmount = productPriceAmount;
+        trade.deliveryFeeAmount = BigDecimal.ZERO;
+        trade.membershipApplied = false;
+        trade.buyerNickname = buyerNickname;
+        trade.buyerEmail = buyerEmail;
+        trade.sellerNickname = sellerNickname;
+        trade.sellerEmail = sellerEmail;
+        return trade;
+    }
+
     public boolean isParticipant(UUID memberId) {
         return buyerUuid.equals(memberId) || sellerUuid.equals(memberId);
     }
 
     public boolean isBuyer(UUID memberId) {
         return buyerUuid.equals(memberId);
+    }
+
+    public void markShipped() {
+        this.phase = TradePhase.SHIPPING;
+    }
+
+    public void markDelivered(LocalDateTime deliveredAt) {
+        this.phase = TradePhase.DELIVERED;
+        if (this.deliveredAt == null) {
+            this.deliveredAt = deliveredAt;
+        }
     }
 
     public void markConfirmed(LocalDateTime confirmedAt) {

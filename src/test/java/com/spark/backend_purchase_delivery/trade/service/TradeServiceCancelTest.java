@@ -1,5 +1,8 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
+import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.ProductClient;
+import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
@@ -10,8 +13,10 @@ import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -42,6 +47,21 @@ class TradeServiceCancelTest {
 
     @Mock
     private CancelReasonRepository cancelReasonRepository;
+
+    @Mock
+    private ProductClient productClient;
+
+    @Mock
+    private UserClient userClient;
+
+    @Mock
+    private ChatClient chatClient;
+
+    @Mock
+    private TradeMessageOutboxRepository tradeMessageOutboxRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private TradeService tradeService;
@@ -83,15 +103,28 @@ class TradeServiceCancelTest {
     }
 
     @Test
-    void rejectsPaidShippingAndConfirmed() throws Exception {
+    void requestsCancelAfterPayment() throws Exception {
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
-        for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING, TradePhase.CONFIRMED}) {
-            when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(phase)));
-            assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
-                    .isInstanceOf(BusinessException.class)
-                    .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.TRADE_NOT_CANCELABLE);
+        for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING}) {
+            Trade trade = trade(phase);
+            when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+            TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
+
+            assertThat(response.getPhase()).isEqualTo(TradePhase.CANCEL_REQUESTED);
+            assertThat(trade.getCanceledAt()).isNull();
         }
+    }
+
+    @Test
+    void rejectsConfirmedCancel() throws Exception {
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.CONFIRMED)));
+
+        assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_CANCELABLE);
         verify(tradeStatusLogRepository, never()).save(any());
     }
 

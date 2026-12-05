@@ -6,12 +6,14 @@
 
 | 요구사항 이름 | HTTP 메소드 | Version | URI | 비고 |
 |---|---|---|---|---|
+| 구매 신청 | POST | /api/v1 | /orders | Header: X-Member-UUID. body: productId, chatRoomId. 상품 상세, 구매자 본인 프로필, 서비스 토큰으로 판매자 스냅샷을 조회한다. 채팅방의 상품·구매자·판매자가 거래와 같아야 한다. 거래와 발송 대상을 같이 저장한 뒤 거래 UUID로 채팅 메시지를 보낸다 |
 | 구매 내역 목록 조회 | GET | /api/v1 | /orders | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 판매 내역 목록 조회 | GET | /api/v1 | /orders/sell | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs 포함 |
-| 구매 확정 | POST | /api/v1 | /orders/{tradeId}/confirm | 구매자만. DELIVERED일 때 CONFIRMED |
+| 구매 확정 | POST | /api/v1 | /orders/{tradeId}/confirm | 구매자만. PAID, SHIPPING, DELIVERED일 때 CONFIRMED. 배송 완료 전이면 수령 확인으로 배송 완료 처리 |
 | 취소 사유 목록 조회 | GET | /api/v1 | /cancel-reasons | Header: X-Member-UUID. sort_order 오름차순. 없으면 [] |
 | 거래 취소 | POST | /api/v1 | /orders/{tradeId}/cancel | 당사자만. body: cancelReasonCode, cancelDetail |
+| 운송장 등록 | POST | /api/v1 | /orders/{tradeId}/shipments | 판매자만. PAID일 때. body: courierName, trackingNumber. 단계는 SHIPPING |
 | 배송 조회 | GET | /api/v1 | /orders/{tradeId}/shipments | 거래 당사자만. checkpoints 포함 |
 
 ## 조회 동작
@@ -20,7 +22,8 @@
 - 상세: 당사자만. 없으면 `TRADE_NOT_FOUND(404, 4400)`, 권한 없으면 `NOT_AUTHORIZED_OTHER(403, 4300)`
 - `tradeId` 또는 `X-Member-UUID` 형식이 UUID가 아니면 `INVALID_REQUEST(400, 4002)`. 응답은 `ErrorResponseDto`
 - 배송: 당사자만. 배송 없으면 `SHIPMENT_NOT_FOUND(404, 4401)`
-- 구매 확정: 구매자만. 단계가 `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. 성공 시 `CONFIRMED`와 `confirmed_at`, 상태 이력 `구매 확정`
+- 구매 확정: 구매자만. `PAID` / `SHIPPING` / `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. 배송 완료 전 확정은 `delivered_at`을 확정 시각으로 채운 뒤 `CONFIRMED`. 성공 시 `confirmed_at`, 상태 이력 `구매 확정`
 - 취소 사유: `reasonCode`, `label`, `sortOrder`. 내부 id는 반환하지 않는다
-- 거래 취소: 당사자만. `REQUESTED` / `AWAITING_PAYMENT`는 `CANCELED`. `DELIVERED`는 `CANCEL_REQUESTED`. `PAID` / `SHIPPING` / `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유는 기준정보의 `reasonCode`로 저장. 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
+- 거래 취소: 당사자만. 결제 전(`REQUESTED` / `AWAITING_PAYMENT`)은 `CANCELED`. 결제 후(`PAID` / `SHIPPING` / `DELIVERED`)는 관리자 처리 전 `CANCEL_REQUESTED`. `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유는 기준정보의 `reasonCode`로 저장. 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
+- 운송장 등록: 판매자만. `PAID`가 아니면 `TRADE_NOT_SHIPPABLE(409, 4903)`. 택배사 이름과 운송장 번호는 판매자가 입력한 텍스트다. 등록 후 단계는 `SHIPPING`
 - 구매 확정과 배송 완료 후 취소는 같은 거래를 잠근 뒤 단계를 검사한다. 동시에 들어오면 하나만 성공하고 나머지는 `409`

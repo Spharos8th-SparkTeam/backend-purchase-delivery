@@ -8,8 +8,10 @@ import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRe
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -20,10 +22,10 @@ public class TradeMessageSender {
     private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
     private final ChatClient chatClient;
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void send(UUID tradeId, TradeMessageCode systemCode) {
         TradeMessageOutbox outbox = tradeMessageOutboxRepository
-                .findByTradeUuidAndSystemCode(tradeId, systemCode)
+                .findForUpdate(tradeId, systemCode)
                 .orElse(null);
         if (outbox == null || outbox.getStatus() == OutboxStatus.SENT) {
             return;
@@ -33,7 +35,8 @@ public class TradeMessageSender {
                     outbox.getChatRoomUuid(),
                     outbox.getTradeUuid(),
                     outbox.getSystemCode().name(),
-                    outbox.getContent()
+                    outbox.getContent(),
+                    outbox.getActorMemberUuid()
             );
             outbox.markSent();
             tradeMessageOutboxRepository.save(outbox);
@@ -42,9 +45,7 @@ public class TradeMessageSender {
         }
     }
 
-    @Transactional
-    public void sendPending() {
-        tradeMessageOutboxRepository.findByStatus(OutboxStatus.PENDING)
-                .forEach(outbox -> send(outbox.getTradeUuid(), outbox.getSystemCode()));
+    public List<TradeMessageOutbox> findPending() {
+        return tradeMessageOutboxRepository.findByStatus(OutboxStatus.PENDING);
     }
 }

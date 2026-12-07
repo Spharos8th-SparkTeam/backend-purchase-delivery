@@ -39,6 +39,15 @@ class LoginMemberTest {
 	}
 
 	@Test
+	void devFailsWhenInternalSecretIsMissing() {
+		MockEnvironment environment = new MockEnvironment();
+		environment.setActiveProfiles("dev");
+
+		assertThatThrownBy(() -> new LoginMember(environment))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
 	void acceptsRequestedUuidWhenItMatchesTheGatewayToken() {
 		bind(token(MEMBER_ID));
 

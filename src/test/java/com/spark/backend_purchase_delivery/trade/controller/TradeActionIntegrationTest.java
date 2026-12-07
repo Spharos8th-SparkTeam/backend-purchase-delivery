@@ -157,14 +157,15 @@ class TradeActionIntegrationTest {
     private void insertPurchaseRequest(String tradeId) {
         jdbcTemplate.update("""
                 INSERT INTO trade_message_outbox (
-                    trade_uuid, chat_room_uuid, system_code, content, status
-                ) VALUES (?, ?, ?, ?, ?)
+                    trade_uuid, chat_room_uuid, system_code, content, status, actor_member_uuid
+                ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 tradeId,
                 "44444444-4444-4444-4444-444444444444",
                 "PURCHASE_REQUEST",
                 "신청",
-                "SENT"
+                "SENT",
+                BUYER_ID
         );
     }
 

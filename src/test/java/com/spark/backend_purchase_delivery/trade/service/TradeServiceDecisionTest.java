@@ -92,7 +92,7 @@ class TradeServiceDecisionTest {
         assertThat(outbox.getValue().getChatRoomUuid()).isEqualTo(chatRoomId);
         assertThat(outbox.getValue().getStatus()).isEqualTo(OutboxStatus.PENDING);
         verify(eventPublisher).publishEvent(new QueuedTradeMessage(tradeId, TradeMessageCode.PAYMENT_REQUEST));
-        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any(), any());
         verify(productClient, never()).getProduct(any());
     }
 
@@ -137,7 +137,7 @@ class TradeServiceDecisionTest {
         verify(tradeMessageOutboxRepository).save(outbox.capture());
         assertThat(outbox.getValue().getSystemCode()).isEqualTo(TradeMessageCode.PURCHASE_REJECTED);
         verify(eventPublisher).publishEvent(new QueuedTradeMessage(tradeId, TradeMessageCode.PURCHASE_REJECTED));
-        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any(), any());
         verify(productClient, never()).getProduct(any());
     }
 
@@ -154,7 +154,8 @@ class TradeServiceDecisionTest {
     }
 
     private TradeMessageOutbox purchaseRequest() {
-        return TradeMessageOutbox.pending(tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청");
+        return TradeMessageOutbox.pending(
+                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청", buyerId);
     }
 
     private Trade trade(TradePhase phase) throws Exception {

@@ -128,7 +128,8 @@ public class TradeService {
                 trade.getTradeUuid(),
                 request.getChatRoomId(),
                 TradeMessageCode.PURCHASE_REQUEST,
-                purchaseRequestContent(product)
+                purchaseRequestContent(product),
+                buyerId
         );
         return TradeActionResponse.builder()
                 .tradeId(trade.getTradeUuid())
@@ -226,7 +227,8 @@ public class TradeService {
                 trade.getTradeUuid(),
                 chatRoomId,
                 TradeMessageCode.PAYMENT_REQUEST,
-                "판매자가 구매를 승인했어요. 결제를 진행해 주세요."
+                "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+                sellerId
         );
         return actionResponse(trade, "구매를 수락했습니다");
     }
@@ -255,7 +257,8 @@ public class TradeService {
                 trade.getTradeUuid(),
                 chatRoomId,
                 TradeMessageCode.PURCHASE_REJECTED,
-                "판매자가 구매 신청을 거절했습니다. 상품은 판매중으로 유지됩니다."
+                "판매자가 구매 신청을 거절했습니다. 상품은 판매중으로 유지됩니다.",
+                sellerId
         );
         return actionResponse(trade, "구매 신청을 거절했습니다");
     }
@@ -370,8 +373,16 @@ public class TradeService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_ROOM_MISMATCH));
     }
 
-    private void queueMessage(UUID tradeId, UUID chatRoomId, TradeMessageCode systemCode, String content) {
-        tradeMessageOutboxRepository.save(TradeMessageOutbox.pending(tradeId, chatRoomId, systemCode, content));
+    private void queueMessage(
+            UUID tradeId,
+            UUID chatRoomId,
+            TradeMessageCode systemCode,
+            String content,
+            UUID actorId
+    ) {
+        tradeMessageOutboxRepository.save(
+                TradeMessageOutbox.pending(tradeId, chatRoomId, systemCode, content, actorId)
+        );
         eventPublisher.publishEvent(new QueuedTradeMessage(tradeId, systemCode));
     }
 

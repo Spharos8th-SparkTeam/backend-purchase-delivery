@@ -1,5 +1,6 @@
 package com.spark.backend_purchase_delivery.common.client;
 
+import com.spark.backend_purchase_delivery.common.auth.LoginMember;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,12 +15,15 @@ import java.util.UUID;
 public class HttpChatClient implements ChatClient {
 
     private final RestClient restClient;
+    private final LoginMember loginMember;
 
     public HttpChatClient(
             RestClient restClient,
+            LoginMember loginMember,
             @Value("${clients.chat-base-url}") String baseUrl
     ) {
         this.restClient = restClient.mutate().baseUrl(baseUrl).build();
+        this.loginMember = loginMember;
     }
 
     @Override
@@ -43,10 +47,16 @@ public class HttpChatClient implements ChatClient {
     }
 
     @Override
-    public void notifySystemMessage(UUID chatRoomId, UUID tradeId, String systemCode, String content) {
+    public void notifySystemMessage(
+            UUID chatRoomId,
+            UUID tradeId,
+            String systemCode,
+            String content,
+            UUID actorId
+    ) {
         restClient.post()
                 .uri("/api/v1/chats/{chatRoomId}/system-messages", chatRoomId)
-                .headers(RequestIdentityHeaders::copy)
+                .headers(headers -> ChatRequestIdentity.apply(headers, actorId, loginMember))
                 .body(new SystemMessage(systemCode, tradeId, content))
                 .retrieve()
                 .onStatus(HttpStatusCode::isError, (request, response) -> {

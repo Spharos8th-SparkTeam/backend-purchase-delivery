@@ -35,29 +35,30 @@ class TradeMessageDispatcherTest {
 
     private final UUID tradeId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private final UUID chatRoomId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    private final UUID actorId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
     @Test
     void sendsPendingMessageAfterCommit() {
         TradeMessageOutbox outbox = TradeMessageOutbox.pending(
-                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청");
-        when(tradeMessageOutboxRepository.findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST))
+                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청", actorId);
+        when(tradeMessageOutboxRepository.findForUpdate(tradeId, TradeMessageCode.PURCHASE_REQUEST))
                 .thenReturn(Optional.of(outbox));
 
         tradeMessageSender.send(tradeId, TradeMessageCode.PURCHASE_REQUEST);
 
-        verify(chatClient).notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청");
+        verify(chatClient).notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청", actorId);
         assertThat(outbox.getStatus()).isEqualTo(OutboxStatus.SENT);
     }
 
     @Test
     void keepsPendingWhenChatSendFails() {
         TradeMessageOutbox outbox = TradeMessageOutbox.pending(
-                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청");
-        when(tradeMessageOutboxRepository.findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST))
+                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청", actorId);
+        when(tradeMessageOutboxRepository.findForUpdate(tradeId, TradeMessageCode.PURCHASE_REQUEST))
                 .thenReturn(Optional.of(outbox));
         doThrow(new BusinessException(ErrorCode.UPSTREAM_FAILED))
                 .when(chatClient)
-                .notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청");
+                .notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청", actorId);
 
         tradeMessageSender.send(tradeId, TradeMessageCode.PURCHASE_REQUEST);
 

@@ -48,6 +48,10 @@ public class TradeMessageOutbox extends BaseEntity {
     @Column(name = "chat_room_uuid", length = 36, nullable = false)
     private UUID chatRoomUuid;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "actor_member_uuid", length = 36, nullable = false)
+    private UUID actorMemberUuid;
+
     @Column(name = "content", length = 500, nullable = false)
     private String content;
 
@@ -59,13 +63,15 @@ public class TradeMessageOutbox extends BaseEntity {
             UUID tradeId,
             UUID chatRoomId,
             TradeMessageCode systemCode,
-            String content
+            String content,
+            UUID actorId
     ) {
         TradeMessageOutbox outbox = new TradeMessageOutbox();
         outbox.tradeUuid = tradeId;
         outbox.chatRoomUuid = chatRoomId;
         outbox.systemCode = systemCode;
         outbox.content = content;
+        outbox.actorMemberUuid = actorId;
         outbox.status = OutboxStatus.PENDING;
         return outbox;
     }

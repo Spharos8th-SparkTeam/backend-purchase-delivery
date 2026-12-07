@@ -109,7 +109,7 @@ class TradeServiceRequestTest {
         verify(eventPublisher).publishEvent(
                 new QueuedTradeMessage(trade.getTradeUuid(), TradeMessageCode.PURCHASE_REQUEST)
         );
-        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -139,7 +139,7 @@ class TradeServiceRequestTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.PRODUCT_NOT_ON_SALE);
         verify(tradeRepository, never()).save(any());
-        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any(), any());
     }
 
     @Test

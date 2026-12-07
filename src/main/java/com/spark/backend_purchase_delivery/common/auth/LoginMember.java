@@ -26,12 +26,23 @@ public class LoginMember {
 	public LoginMember(Environment environment) {
 		String secret = environment.getProperty("GATEWAY_INTERNAL_TOKEN_SECRET");
 		if (secret == null || secret.isBlank()) {
-			if (Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equals)) {
+			if (requiresDeployedSecret(environment.getActiveProfiles())) {
 				throw new IllegalStateException("GATEWAY_INTERNAL_TOKEN_SECRET is required");
 			}
 			secret = LOCAL_INTERNAL_SECRET;
 		}
 		this.internalKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(secret.trim()));
+	}
+
+	public String issueInternalToken(UUID memberId) {
+		return Jwts.builder()
+				.subject(memberId.toString())
+				.signWith(internalKey)
+				.compact();
+	}
+
+	private static boolean requiresDeployedSecret(String[] profiles) {
+		return Arrays.stream(profiles).anyMatch(profile -> "prod".equals(profile) || "dev".equals(profile));
 	}
 
 	public UUID requireMatching(UUID requestedMemberId) {

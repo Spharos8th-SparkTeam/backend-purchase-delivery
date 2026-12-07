@@ -19,6 +19,7 @@ public class TradeMessageDispatcher {
 
     @Scheduled(fixedDelayString = "${clients.outbox-delay-ms:60000}")
     public void dispatchPending() {
-        tradeMessageSender.sendPending();
+        tradeMessageSender.findPending().forEach(outbox ->
+                tradeMessageSender.send(outbox.getTradeUuid(), outbox.getSystemCode()));
     }
 }

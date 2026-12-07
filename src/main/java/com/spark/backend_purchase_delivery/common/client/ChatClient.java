@@ -6,5 +6,11 @@ public interface ChatClient {
 
     ChatRoomSnapshot getRoom(UUID chatRoomId);
 
-    void notifySystemMessage(UUID chatRoomId, UUID tradeId, String systemCode, String content);
+    void notifySystemMessage(
+            UUID chatRoomId,
+            UUID tradeId,
+            String systemCode,
+            String content,
+            UUID actorId
+    );
 }

@@ -6,5 +6,5 @@ public interface ChatClient {
 
     ChatRoomSnapshot getRoom(UUID chatRoomId);
 
-    void notifyPurchaseRequest(UUID chatRoomId, UUID tradeId, String content);
+    void notifySystemMessage(UUID chatRoomId, UUID tradeId, String systemCode, String content);
 }

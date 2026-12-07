@@ -182,6 +182,11 @@ public class Trade extends BaseEntity {
         return buyerUuid.equals(memberId);
     }
 
+    public void markAccepted(LocalDateTime acceptedAt) {
+        this.phase = TradePhase.AWAITING_PAYMENT;
+        this.acceptedAt = acceptedAt;
+    }
+
     public void markShipped() {
         this.phase = TradePhase.SHIPPING;
     }

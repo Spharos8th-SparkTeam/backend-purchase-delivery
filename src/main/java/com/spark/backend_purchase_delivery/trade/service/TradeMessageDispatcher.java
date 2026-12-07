@@ -13,8 +13,8 @@ public class TradeMessageDispatcher {
     private final TradeMessageSender tradeMessageSender;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onTradeRequested(TradeRequested event) {
-        tradeMessageSender.send(event.tradeId());
+    public void onQueuedTradeMessage(QueuedTradeMessage event) {
+        tradeMessageSender.send(event.tradeId(), event.systemCode());
     }
 
     @Scheduled(fixedDelayString = "${clients.outbox-delay-ms:60000}")

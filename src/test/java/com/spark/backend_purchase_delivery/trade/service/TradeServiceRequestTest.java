@@ -13,6 +13,7 @@ import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionRespons
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
 import com.spark.backend_purchase_delivery.trade.enums.OutboxStatus;
+import com.spark.backend_purchase_delivery.trade.enums.TradeMessageCode;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
@@ -101,11 +102,14 @@ class TradeServiceRequestTest {
         verify(tradeMessageOutboxRepository).save(outbox.capture());
         assertThat(outbox.getValue().getTradeUuid()).isEqualTo(trade.getTradeUuid());
         assertThat(outbox.getValue().getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(outbox.getValue().getSystemCode()).isEqualTo(TradeMessageCode.PURCHASE_REQUEST);
         assertThat(outbox.getValue().getContent()).isEqualTo(
                 "Bleach figure · $42 구매를 신청합니다. 판매 승인을 부탁드려요."
         );
-        verify(eventPublisher).publishEvent(new TradeRequested(trade.getTradeUuid()));
-        verify(chatClient, never()).notifyPurchaseRequest(any(), any(), any());
+        verify(eventPublisher).publishEvent(
+                new QueuedTradeMessage(trade.getTradeUuid(), TradeMessageCode.PURCHASE_REQUEST)
+        );
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
     }
 
     @Test
@@ -135,7 +139,7 @@ class TradeServiceRequestTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.PRODUCT_NOT_ON_SALE);
         verify(tradeRepository, never()).save(any());
-        verify(chatClient, never()).notifyPurchaseRequest(any(), any(), any());
+        verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any());
     }
 
     @Test

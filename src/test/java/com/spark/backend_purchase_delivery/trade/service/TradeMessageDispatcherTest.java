@@ -5,6 +5,7 @@ import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
 import com.spark.backend_purchase_delivery.trade.enums.OutboxStatus;
+import com.spark.backend_purchase_delivery.trade.enums.TradeMessageCode;
 import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,24 +38,28 @@ class TradeMessageDispatcherTest {
 
     @Test
     void sendsPendingMessageAfterCommit() {
-        TradeMessageOutbox outbox = TradeMessageOutbox.pending(tradeId, chatRoomId, "신청");
-        when(tradeMessageOutboxRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(outbox));
+        TradeMessageOutbox outbox = TradeMessageOutbox.pending(
+                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청");
+        when(tradeMessageOutboxRepository.findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST))
+                .thenReturn(Optional.of(outbox));
 
-        tradeMessageSender.send(tradeId);
+        tradeMessageSender.send(tradeId, TradeMessageCode.PURCHASE_REQUEST);
 
-        verify(chatClient).notifyPurchaseRequest(chatRoomId, tradeId, "신청");
+        verify(chatClient).notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청");
         assertThat(outbox.getStatus()).isEqualTo(OutboxStatus.SENT);
     }
 
     @Test
     void keepsPendingWhenChatSendFails() {
-        TradeMessageOutbox outbox = TradeMessageOutbox.pending(tradeId, chatRoomId, "신청");
-        when(tradeMessageOutboxRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(outbox));
+        TradeMessageOutbox outbox = TradeMessageOutbox.pending(
+                tradeId, chatRoomId, TradeMessageCode.PURCHASE_REQUEST, "신청");
+        when(tradeMessageOutboxRepository.findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST))
+                .thenReturn(Optional.of(outbox));
         doThrow(new BusinessException(ErrorCode.UPSTREAM_FAILED))
                 .when(chatClient)
-                .notifyPurchaseRequest(chatRoomId, tradeId, "신청");
+                .notifySystemMessage(chatRoomId, tradeId, "PURCHASE_REQUEST", "신청");
 
-        tradeMessageSender.send(tradeId);
+        tradeMessageSender.send(tradeId, TradeMessageCode.PURCHASE_REQUEST);
 
         assertThat(outbox.getStatus()).isEqualTo(OutboxStatus.PENDING);
     }

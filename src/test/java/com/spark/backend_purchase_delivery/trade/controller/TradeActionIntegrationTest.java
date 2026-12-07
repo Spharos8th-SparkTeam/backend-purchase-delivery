@@ -106,6 +106,68 @@ class TradeActionIntegrationTest {
                 .andExpect(jsonPath("$.code").value(4300));
     }
 
+    @Test
+    void sellerAcceptsAndRejectsRequestedTrade() throws Exception {
+        String acceptTradeId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+        String rejectTradeId = "99999999-9999-9999-9999-999999999999";
+        insertTrade(acceptTradeId, "REQUESTED", "PENDING");
+        insertTrade(rejectTradeId, "REQUESTED", "PENDING");
+        insertPurchaseRequest(acceptTradeId);
+        insertPurchaseRequest(rejectTradeId);
+
+        mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+
+        mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("AWAITING_PAYMENT"))
+                .andExpect(jsonPath("$.message").value("구매를 수락했습니다"));
+
+        mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4904));
+
+        mockMvc.perform(post("/api/v1/orders/" + PAID_TRADE_ID + "/reject")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4906));
+
+        mockMvc.perform(post("/api/v1/orders/" + rejectTradeId + "/reject")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(4300));
+
+        mockMvc.perform(post("/api/v1/orders/" + rejectTradeId + "/reject")
+                        .header("X-Member-UUID", SELLER_ID)
+                        .header("X-Internal-Token", token(SELLER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phase").value("CANCELED"))
+                .andExpect(jsonPath("$.message").value("구매 신청을 거절했습니다"));
+    }
+
+    private void insertPurchaseRequest(String tradeId) {
+        jdbcTemplate.update("""
+                INSERT INTO trade_message_outbox (
+                    trade_uuid, chat_room_uuid, system_code, content, status
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                tradeId,
+                "44444444-4444-4444-4444-444444444444",
+                "PURCHASE_REQUEST",
+                "신청",
+                "SENT"
+        );
+    }
+
     private static String token(String memberId) {
         SecretKey key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(
                 "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="

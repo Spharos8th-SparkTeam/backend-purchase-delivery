@@ -13,6 +13,8 @@ public enum ErrorCode {
     TRADE_NOT_CONFIRMABLE(409, 4900, "현재 단계에서는 구매를 확정할 수 없습니다"),
     TRADE_NOT_CANCELABLE(409, 4901, "현재 단계에서는 거래를 취소할 수 없습니다"),
     TRADE_NOT_SHIPPABLE(409, 4903, "결제 완료된 거래만 운송장을 등록할 수 있습니다"),
+    TRADE_NOT_ACCEPTABLE(409, 4904, "현재 단계에서는 구매를 수락할 수 없습니다"),
+    TRADE_NOT_REJECTABLE(409, 4906, "현재 단계에서는 구매를 거절할 수 없습니다"),
     PRODUCT_NOT_ON_SALE(409, 4902, "판매중인 상품만 구매 신청할 수 있습니다"),
     CHAT_ROOM_MISMATCH(409, 4905, "이 채팅방에서는 구매 신청할 수 없습니다"),
     PROFILE_NOT_AVAILABLE(403, 4301, "회원 프로필을 조회할 수 없습니다"),

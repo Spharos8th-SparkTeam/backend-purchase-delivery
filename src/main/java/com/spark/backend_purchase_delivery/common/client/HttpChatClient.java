@@ -43,11 +43,11 @@ public class HttpChatClient implements ChatClient {
     }
 
     @Override
-    public void notifyPurchaseRequest(UUID chatRoomId, UUID tradeId, String content) {
+    public void notifySystemMessage(UUID chatRoomId, UUID tradeId, String systemCode, String content) {
         restClient.post()
                 .uri("/api/v1/chats/{chatRoomId}/system-messages", chatRoomId)
                 .headers(RequestIdentityHeaders::copy)
-                .body(new SystemMessage(SystemCode.PURCHASE_REQUEST.name(), tradeId, content))
+                .body(new SystemMessage(systemCode, tradeId, content))
                 .retrieve()
                 .onStatus(HttpStatusCode::isError, (request, response) -> {
                     throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
@@ -59,9 +59,5 @@ public class HttpChatClient implements ChatClient {
     }
 
     private record Room(UUID productId, UUID sellerId, UUID buyerId) {
-    }
-
-    private enum SystemCode {
-        PURCHASE_REQUEST
     }
 }

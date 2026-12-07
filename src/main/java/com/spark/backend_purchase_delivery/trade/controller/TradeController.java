@@ -70,6 +70,26 @@ public class TradeController {
         return ResponseEntity.ok(tradeService.getTradeDetail(tradeId, memberId));
     }
 
+    @Operation(summary = "구매 수락")
+    @PostMapping("/{tradeId}/accept")
+    public ResponseEntity<TradeActionResponse> acceptTrade(
+            @PathVariable UUID tradeId,
+            @RequestHeader("X-Member-UUID") UUID memberId
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.acceptTrade(tradeId, memberId));
+    }
+
+    @Operation(summary = "구매 거절")
+    @PostMapping("/{tradeId}/reject")
+    public ResponseEntity<TradeActionResponse> rejectTrade(
+            @PathVariable UUID tradeId,
+            @RequestHeader("X-Member-UUID") UUID memberId
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.rejectTrade(tradeId, memberId));
+    }
+
     @Operation(summary = "구매 확정")
     @PostMapping("/{tradeId}/confirm")
     public ResponseEntity<TradeActionResponse> confirmTrade(

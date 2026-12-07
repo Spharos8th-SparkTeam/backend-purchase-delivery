@@ -1,19 +1,26 @@
 package com.spark.backend_purchase_delivery.trade.controller;
 
+import com.spark.backend_purchase_delivery.common.client.SellerAddress;
+import com.spark.backend_purchase_delivery.common.client.UserClient;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
 import java.util.Base64;
+import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,12 +37,19 @@ class TradeActionIntegrationTest {
     private static final String REQUESTED_TRADE_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
     private static final String PAID_TRADE_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     private static final String DELIVERED_CANCEL_TRADE_ID = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    private static final String ADDRESS_ID = "33333333-3333-4333-8333-333333333333";
 
     @Autowired
     private MockMvc mockMvc;
 
+    @MockitoBean
+    private UserClient userClient;
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @BeforeEach
     void setUp() {
@@ -114,23 +128,49 @@ class TradeActionIntegrationTest {
         insertTrade(rejectTradeId, "REQUESTED", "PENDING");
         insertPurchaseRequest(acceptTradeId);
         insertPurchaseRequest(rejectTradeId);
+        when(userClient.getSellerAddress(UUID.fromString(SELLER_ID), UUID.fromString(ADDRESS_ID)))
+                .thenReturn(new SellerAddress(
+                        UUID.fromString(ADDRESS_ID),
+                        "킴스파크",
+                        "서울 성동구 연무장길 18",
+                        "1층",
+                        "04799"
+                ));
 
         mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
                         .header("X-Member-UUID", BUYER_ID)
-                        .header("X-Internal-Token", token(BUYER_ID)))
+                        .header("X-Internal-Token", token(BUYER_ID))
+                        .contentType("application/json")
+                        .content(acceptBody()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(4300));
 
         mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
                         .header("X-Member-UUID", SELLER_ID)
-                        .header("X-Internal-Token", token(SELLER_ID)))
+                        .header("X-Internal-Token", token(SELLER_ID))
+                        .contentType("application/json")
+                        .content(acceptBody()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phase").value("AWAITING_PAYMENT"))
-                .andExpect(jsonPath("$.message").value("구매를 수락했습니다"));
+                .andExpect(jsonPath("$.message").value("구매를 수락했습니다"))
+                .andExpect(jsonPath("$.productPriceAmount").value(96.00))
+                .andExpect(jsonPath("$.feeRatePercent").value(10.00))
+                .andExpect(jsonPath("$.feeAmount").value(9.60))
+                .andExpect(jsonPath("$.netAmount").value(86.40));
+
+        entityManager.flush();
+        String recipient = jdbcTemplate.queryForObject(
+                "SELECT seller_recipient_name FROM trade WHERE trade_uuid = ?",
+                String.class,
+                acceptTradeId
+        );
+        assertThat(recipient).isEqualTo("킴스파크");
 
         mockMvc.perform(post("/api/v1/orders/" + acceptTradeId + "/accept")
                         .header("X-Member-UUID", SELLER_ID)
-                        .header("X-Internal-Token", token(SELLER_ID)))
+                        .header("X-Internal-Token", token(SELLER_ID))
+                        .contentType("application/json")
+                        .content(acceptBody()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(4904));
 
@@ -152,6 +192,10 @@ class TradeActionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phase").value("CANCELED"))
                 .andExpect(jsonPath("$.message").value("구매 신청을 거절했습니다"));
+    }
+
+    private static String acceptBody() {
+        return "{\"addressId\":\"" + ADDRESS_ID + "\"}";
     }
 
     private void insertPurchaseRequest(String tradeId) {
@@ -183,8 +227,8 @@ class TradeActionIntegrationTest {
                     phase, payment_status,
                     seller_nickname, buyer_nickname, seller_email, buyer_email,
                     product_title, product_thumbnail_key, product_price_amount,
-                    delivery_fee_amount, membership_applied
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    delivery_fee_amount, membership_applied, fee_rate_percent
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 tradeId,
                 "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -198,9 +242,10 @@ class TradeActionIntegrationTest {
                 "buyer@example.com",
                 "toy",
                 "products/toy.jpg",
-                10.00,
-                1.00,
-                false
+                96.00,
+                0.00,
+                false,
+                10.00
         );
     }
 }

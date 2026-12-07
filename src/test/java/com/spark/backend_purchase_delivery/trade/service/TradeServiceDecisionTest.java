@@ -2,9 +2,11 @@ package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
+import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
@@ -27,6 +29,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,21 +74,34 @@ class TradeServiceDecisionTest {
     private final UUID buyerId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private final UUID chatRoomId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private final UUID addressId = UUID.fromString("33333333-3333-4333-8333-333333333333");
 
     @Test
     void sellerAcceptMovesToAwaitingPaymentWithoutPaying() throws Exception {
         Trade trade = trade(TradePhase.REQUESTED);
+        set(trade, "productPriceAmount", new BigDecimal("96.00"));
+        set(trade, "feeRatePercent", new BigDecimal("10.00"));
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
         when(tradeMessageOutboxRepository.findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST))
                 .thenReturn(Optional.of(purchaseRequest()));
+        when(userClient.getSellerAddress(sellerId, addressId)).thenReturn(sellerAddress());
 
-        TradeActionResponse response = tradeService.acceptTrade(tradeId, sellerId);
+        TradeActionResponse response = tradeService.acceptTrade(tradeId, sellerId, acceptRequest());
 
         assertThat(response.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(response.getProductPriceAmount()).isEqualByComparingTo("96.00");
+        assertThat(response.getFeeRatePercent()).isEqualByComparingTo("10.00");
+        assertThat(response.getFeeAmount()).isEqualByComparingTo("9.60");
+        assertThat(response.getNetAmount()).isEqualByComparingTo("86.40");
         assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
         assertThat(trade.getAcceptedAt()).isNotNull();
+        assertThat(trade.getSellerRecipientName()).isEqualTo("킴스파크");
+        assertThat(trade.getSellerAddressLine()).isEqualTo("서울 성동구 연무장길 18");
+        assertThat(trade.getSellerAddressDetail()).isEqualTo("1층");
+        assertThat(trade.getSellerPostcode()).isEqualTo("04799");
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PENDING);
         assertThat(trade.getPaidAt()).isNull();
+        assertThat(trade.getPayoutAccountCipher()).isNull();
         ArgumentCaptor<TradeMessageOutbox> outbox = ArgumentCaptor.forClass(TradeMessageOutbox.class);
         verify(tradeMessageOutboxRepository).save(outbox.capture());
         assertThat(outbox.getValue().getSystemCode()).isEqualTo(TradeMessageCode.PAYMENT_REQUEST);
@@ -100,7 +116,7 @@ class TradeServiceDecisionTest {
     void buyerCannotAccept() throws Exception {
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
 
-        assertThatThrownBy(() -> tradeService.acceptTrade(tradeId, buyerId))
+        assertThatThrownBy(() -> tradeService.acceptTrade(tradeId, buyerId, acceptRequest()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
@@ -111,7 +127,7 @@ class TradeServiceDecisionTest {
     void paidTradeCannotBeAccepted() throws Exception {
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.PAID)));
 
-        assertThatThrownBy(() -> tradeService.acceptTrade(tradeId, sellerId))
+        assertThatThrownBy(() -> tradeService.acceptTrade(tradeId, sellerId, acceptRequest()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.TRADE_NOT_ACCEPTABLE);
@@ -151,6 +167,29 @@ class TradeServiceDecisionTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.TRADE_NOT_REJECTABLE);
         verify(tradeMessageOutboxRepository, never()).save(any());
+    }
+
+    @Test
+    void unknownSellerAddressIsRejected() throws Exception {
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
+        when(userClient.getSellerAddress(sellerId, addressId))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_REQUEST));
+
+        assertThatThrownBy(() -> tradeService.acceptTrade(tradeId, sellerId, acceptRequest()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_REQUEST);
+        verify(tradeMessageOutboxRepository, never()).save(any());
+    }
+
+    private TradeAcceptRequest acceptRequest() {
+        TradeAcceptRequest request = new TradeAcceptRequest();
+        request.setAddressId(addressId);
+        return request;
+    }
+
+    private SellerAddress sellerAddress() {
+        return new SellerAddress(addressId, "킴스파크", "서울 성동구 연무장길 18", "1층", "04799");
     }
 
     private TradeMessageOutbox purchaseRequest() {

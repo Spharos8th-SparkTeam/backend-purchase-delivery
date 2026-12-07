@@ -7,4 +7,6 @@ public interface UserClient {
     MemberSnapshot getUser(UUID userId);
 
     MemberSnapshot getMemberSnapshot(UUID userId);
+
+    SellerAddress getSellerAddress(UUID sellerId, UUID addressId);
 }

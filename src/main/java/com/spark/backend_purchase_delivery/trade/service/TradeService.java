@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
 import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
@@ -8,6 +9,7 @@ import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
@@ -29,6 +31,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
@@ -204,7 +208,7 @@ public class TradeService {
     }
 
     @Transactional
-    public TradeActionResponse acceptTrade(UUID tradeId, UUID sellerId) {
+    public TradeActionResponse acceptTrade(UUID tradeId, UUID sellerId, TradeAcceptRequest request) {
         Trade trade = getTradeForUpdate(tradeId);
         if (!sellerId.equals(trade.getSellerUuid())) {
             throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
@@ -212,9 +216,16 @@ public class TradeService {
         if (trade.getPhase() != TradePhase.REQUESTED) {
             throw new BusinessException(ErrorCode.TRADE_NOT_ACCEPTABLE);
         }
+        SellerAddress address = userClient.getSellerAddress(sellerId, request.getAddressId());
         UUID chatRoomId = chatRoomId(tradeId);
         LocalDateTime acceptedAt = LocalDateTime.now();
-        trade.markAccepted(acceptedAt);
+        trade.markAccepted(
+                acceptedAt,
+                address.recipientName(),
+                address.addressLine(),
+                address.addressDetail(),
+                address.postcode()
+        );
         saveStatusLog(
                 TradePhase.REQUESTED,
                 TradePhase.AWAITING_PAYMENT,
@@ -230,7 +241,7 @@ public class TradeService {
                 "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
                 sellerId
         );
-        return actionResponse(trade, "구매를 수락했습니다");
+        return acceptResponse(trade);
     }
 
     @Transactional
@@ -311,6 +322,21 @@ public class TradeService {
                 tradeId,
                 occurredAt
         ));
+    }
+
+    private TradeActionResponse acceptResponse(Trade trade) {
+        BigDecimal price = trade.getProductPriceAmount();
+        BigDecimal fee = price.multiply(trade.getFeeRatePercent())
+                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        return TradeActionResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(trade.getPhase())
+                .message("구매를 수락했습니다")
+                .productPriceAmount(price)
+                .feeRatePercent(trade.getFeeRatePercent())
+                .feeAmount(fee)
+                .netAmount(price.subtract(fee))
+                .build();
     }
 
     private TradeActionResponse actionResponse(Trade trade, String message) {

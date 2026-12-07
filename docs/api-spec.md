@@ -10,7 +10,7 @@
 | 구매 내역 목록 조회 | GET | /api/v1 | /orders | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 판매 내역 목록 조회 | GET | /api/v1 | /orders/sell | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs 포함 |
-| 구매 수락 | POST | /api/v1 | /orders/{tradeId}/accept | 판매자만. REQUESTED일 때 AWAITING_PAYMENT. 결제 상태는 PENDING. 커밋 후 PAYMENT_REQUEST |
+| 구매 수락 | POST | /api/v1 | /orders/{tradeId}/accept | 판매자만. body: addressId. REQUESTED일 때 AWAITING_PAYMENT. 판매자 발송지를 거래에 복사한다. 응답에 상품 금액, 수수료율, 수수료, 실수령액. 결제 상태는 PENDING. 커밋 후 PAYMENT_REQUEST |
 | 구매 거절 | POST | /api/v1 | /orders/{tradeId}/reject | 판매자만. REQUESTED일 때 CANCELED. 상품 상태는 바꾸지 않는다. 커밋 후 PURCHASE_REJECTED |
 | 구매 확정 | POST | /api/v1 | /orders/{tradeId}/confirm | 구매자만. PAID, SHIPPING, DELIVERED일 때 CONFIRMED. 배송 완료 전이면 수령 확인으로 배송 완료 처리 |
 | 취소 사유 목록 조회 | GET | /api/v1 | /cancel-reasons | Header: X-Member-UUID. sort_order 오름차순. 없으면 [] |
@@ -24,7 +24,7 @@
 - 상세: 당사자만. 없으면 `TRADE_NOT_FOUND(404, 4400)`, 권한 없으면 `NOT_AUTHORIZED_OTHER(403, 4300)`
 - `tradeId` 또는 `X-Member-UUID` 형식이 UUID가 아니면 `INVALID_REQUEST(400, 4002)`. 응답은 `ErrorResponseDto`
 - 배송: 당사자만. 배송 없으면 `SHIPMENT_NOT_FOUND(404, 4401)`
-- 구매 수락: 판매자만. `REQUESTED`가 아니면 `TRADE_NOT_ACCEPTABLE(409, 4904)`. 성공 시 `accepted_at`, 결제 상태는 `PENDING`, 상태 이력 `구매 수락`
+- 구매 수락: 판매자만. body `addressId`. 판매자 주소 목록에 없으면 `INVALID_REQUEST(400, 4002)`. `REQUESTED`가 아니면 `TRADE_NOT_ACCEPTABLE(409, 4904)`. 성공 시 발송지 스냅샷, `accepted_at`, 결제 상태는 `PENDING`, 응답의 수수료는 상품 금액 × `fee_rate_percent`, 상태 이력 `구매 수락`
 - 구매 거절: 판매자만. `REQUESTED`가 아니면 `TRADE_NOT_REJECTABLE(409, 4906)`. 성공 시 `CANCELED`, 결제 상태 `CANCELED`, 상태 이력 `구매 거절`. 상품 상태는 바꾸지 않는다
 - 구매 확정: 구매자만. `PAID` / `SHIPPING` / `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. 배송 완료 전 확정은 `delivered_at`을 확정 시각으로 채운 뒤 `CONFIRMED`. 성공 시 `confirmed_at`, 상태 이력 `구매 확정`
 - 취소 사유: `reasonCode`, `label`, `sortOrder`. 내부 id는 반환하지 않는다

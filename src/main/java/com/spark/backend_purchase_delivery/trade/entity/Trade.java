@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -26,6 +27,8 @@ import java.util.UUID;
 @Table(name = "trade")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Trade extends BaseEntity {
+
+    private static final BigDecimal FEE_RATE_PERCENT = new BigDecimal("10.00");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -82,6 +85,10 @@ public class Trade extends BaseEntity {
     @Column(name = "membership_applied", nullable = false)
     private boolean membershipApplied;
 
+    @ColumnDefault("10.00")
+    @Column(name = "fee_rate_percent", precision = 5, scale = 2, nullable = false)
+    private BigDecimal feeRatePercent;
+
     @Column(name = "buyer_recipient_name", length = 100)
     private String buyerRecipientName;
 
@@ -108,6 +115,22 @@ public class Trade extends BaseEntity {
 
     @Column(name = "seller_postcode", length = 20)
     private String sellerPostcode;
+
+    // 이 거래에 고른 정산 계좌. 판매자가 고르기 전에는 비어 있고, 번호는 암호문만 둔다.
+    @Column(name = "payout_holder_name", length = 100)
+    private String payoutHolderName;
+
+    @Column(name = "payout_bank_name", length = 100)
+    private String payoutBankName;
+
+    @Column(name = "payout_bank_code", length = 20)
+    private String payoutBankCode;
+
+    @Column(name = "payout_account_cipher", length = 512)
+    private String payoutAccountCipher;
+
+    @Column(name = "payout_encryption_key_id", length = 64)
+    private String payoutEncryptionKeyId;
 
     @Column(name = "cancel_reason_code", length = 40)
     private String cancelReasonCode;
@@ -167,6 +190,7 @@ public class Trade extends BaseEntity {
         trade.productPriceAmount = productPriceAmount;
         trade.deliveryFeeAmount = BigDecimal.ZERO;
         trade.membershipApplied = false;
+        trade.feeRatePercent = FEE_RATE_PERCENT;
         trade.buyerNickname = buyerNickname;
         trade.buyerEmail = buyerEmail;
         trade.sellerNickname = sellerNickname;
@@ -182,9 +206,19 @@ public class Trade extends BaseEntity {
         return buyerUuid.equals(memberId);
     }
 
-    public void markAccepted(LocalDateTime acceptedAt) {
+    public void markAccepted(
+            LocalDateTime acceptedAt,
+            String recipientName,
+            String addressLine,
+            String addressDetail,
+            String postcode
+    ) {
         this.phase = TradePhase.AWAITING_PAYMENT;
         this.acceptedAt = acceptedAt;
+        this.sellerRecipientName = recipientName;
+        this.sellerAddressLine = addressLine;
+        this.sellerAddressDetail = addressDetail;
+        this.sellerPostcode = postcode;
     }
 
     public void markShipped() {

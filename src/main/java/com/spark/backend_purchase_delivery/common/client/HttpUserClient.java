@@ -6,8 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -66,6 +68,51 @@ public class HttpUserClient implements UserClient {
         return new MemberSnapshot(userId, body.nickname(), body.email());
     }
 
+    @Override
+    public SellerAddress getSellerAddress(UUID sellerId, UUID addressId) {
+        List<AddressBody> addresses = restClient.get()
+                .uri("/api/v1/users/{userId}/address", sellerId)
+                .headers(RequestIdentityHeaders::copy)
+                .retrieve()
+                .onStatus(status -> status.value() == HttpStatus.FORBIDDEN.value()
+                        || status.value() == HttpStatus.UNAUTHORIZED.value(), (request, response) -> {
+                    throw new BusinessException(ErrorCode.PROFILE_NOT_AVAILABLE);
+                })
+                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                    throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+                })
+                .body(new ParameterizedTypeReference<List<AddressBody>>() {
+                });
+        if (addresses == null) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+        AddressBody address = addresses.stream()
+                .filter(item -> addressId.equals(item.addressId()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
+        if (address.recipientName() == null || address.recipientName().isBlank()
+                || address.addressLine() == null || address.addressLine().isBlank()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+        return new SellerAddress(
+                address.addressId(),
+                address.recipientName(),
+                address.addressLine(),
+                address.addressDetail(),
+                address.postcode()
+        );
+    }
+
     private record UserProfile(UUID userId, String nickname, String email) {
+    }
+
+    private record AddressBody(
+            UUID addressId,
+            UUID userId,
+            String recipientName,
+            String addressLine,
+            String addressDetail,
+            String postcode
+    ) {
     }
 }

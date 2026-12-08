@@ -30,6 +30,10 @@ public class TradeMessageSender {
         if (outbox == null || outbox.getStatus() == OutboxStatus.SENT) {
             return;
         }
+        if (hasUnsentPredecessor(outbox)) {
+            log.debug("선행 거래 메시지가 남아 발송을 보류. tradeId={} systemCode={}", tradeId, systemCode);
+            return;
+        }
         try {
             chatClient.notifySystemMessage(
                     outbox.getChatRoomUuid(),
@@ -43,6 +47,17 @@ public class TradeMessageSender {
         } catch (RuntimeException exception) {
             log.warn("거래 메시지 발송을 다음 시도로 남김. tradeId={}", tradeId);
         }
+    }
+
+    private boolean hasUnsentPredecessor(TradeMessageOutbox outbox) {
+        if (outbox.getId() == null) {
+            return false;
+        }
+        return tradeMessageOutboxRepository.existsByTradeUuidAndIdLessThanAndStatusNot(
+                outbox.getTradeUuid(),
+                outbox.getId(),
+                OutboxStatus.SENT
+        );
     }
 
     public List<TradeMessageOutbox> findPending() {

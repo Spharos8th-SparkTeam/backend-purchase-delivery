@@ -9,6 +9,8 @@ import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
+import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
@@ -76,6 +78,7 @@ public class TradeService {
     private final TradeRepository tradeRepository;
     private final TradeStatusLogRepository tradeStatusLogRepository;
     private final CancelReasonRepository cancelReasonRepository;
+    private final ShipmentRepository shipmentRepository;
     private final ProductClient productClient;
     private final UserClient userClient;
     private final ChatClient chatClient;
@@ -194,6 +197,7 @@ public class TradeService {
                     confirmedAt
             );
         }
+        markShipmentDelivered(trade.getTradeUuid(), confirmedAt);
         trade.markConfirmed(confirmedAt);
         saveStatusLog(
                 TradePhase.DELIVERED,
@@ -205,6 +209,15 @@ public class TradeService {
         );
 
         return actionResponse(trade, "구매가 확정되었습니다");
+    }
+
+    private void markShipmentDelivered(UUID tradeId, LocalDateTime deliveredAt) {
+        shipmentRepository.findByTradeUuid(tradeId).ifPresent(shipment -> {
+            if (shipment.getStatus() != ShipmentStatus.DELIVERED) {
+                shipment.markDelivered(deliveredAt);
+                shipmentRepository.save(shipment);
+            }
+        });
     }
 
     @Transactional

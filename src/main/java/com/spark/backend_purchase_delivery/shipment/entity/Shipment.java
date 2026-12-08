@@ -68,4 +68,9 @@ public class Shipment extends BaseEntity {
         shipment.shippedAt = shippedAt;
         return shipment;
     }
+
+    public void markDelivered(LocalDateTime deliveredAt) {
+        this.status = ShipmentStatus.DELIVERED;
+        this.deliveredAt = deliveredAt;
+    }
 }

@@ -15,6 +15,7 @@ import com.spark.backend_purchase_delivery.trade.enums.OutboxStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradeMessageCode;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
+import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
@@ -51,6 +52,9 @@ class TradeServiceDecisionTest {
 
     @Mock
     private CancelReasonRepository cancelReasonRepository;
+
+    @Mock
+    private ShipmentRepository shipmentRepository;
 
     @Mock
     private ProductClient productClient;

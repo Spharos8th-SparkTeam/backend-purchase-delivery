@@ -5,6 +5,9 @@ import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.shipment.entity.Shipment;
+import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
+import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
@@ -46,6 +49,9 @@ class TradeServiceConfirmTest {
     private CancelReasonRepository cancelReasonRepository;
 
     @Mock
+    private ShipmentRepository shipmentRepository;
+
+    @Mock
     private ProductClient productClient;
 
     @Mock
@@ -71,6 +77,7 @@ class TradeServiceConfirmTest {
     void buyerConfirmsDeliveredTrade() throws Exception {
         Trade trade = trade(TradePhase.DELIVERED);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(shipmentRepository.findByTradeUuid(tradeId)).thenReturn(Optional.empty());
 
         TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
 
@@ -91,6 +98,23 @@ class TradeServiceConfirmTest {
     }
 
     @Test
+    void buyerConfirmsShippingTradeMarksShipmentDelivered() throws Exception {
+        Trade trade = trade(TradePhase.SHIPPING);
+        Shipment shipment = Shipment.register(tradeId, "CJ", "1234567890", java.time.LocalDateTime.now().minusDays(1));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(shipmentRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(shipment));
+
+        TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
+
+        assertThat(response.getPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.CONFIRMED);
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.DELIVERED);
+        assertThat(shipment.getDeliveredAt()).isNotNull();
+        assertThat(shipment.getDeliveredAt()).isEqualTo(trade.getConfirmedAt());
+        verify(shipmentRepository).save(shipment);
+    }
+
+    @Test
     void sellerCannotConfirm() throws Exception {
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.DELIVERED)));
 
@@ -105,12 +129,14 @@ class TradeServiceConfirmTest {
     void buyerConfirmsPaidTradeWithoutShipment() throws Exception {
         Trade trade = trade(TradePhase.PAID);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(shipmentRepository.findByTradeUuid(tradeId)).thenReturn(Optional.empty());
 
         TradeActionResponse response = tradeService.confirmTrade(tradeId, buyerId);
 
         assertThat(response.getPhase()).isEqualTo(TradePhase.CONFIRMED);
         assertThat(trade.getDeliveredAt()).isNotNull();
         assertThat(trade.getConfirmedAt()).isEqualTo(trade.getDeliveredAt());
+        verify(shipmentRepository, never()).save(any());
     }
 
     @Test

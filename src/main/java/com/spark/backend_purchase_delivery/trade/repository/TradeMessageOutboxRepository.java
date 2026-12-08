@@ -28,4 +28,10 @@ public interface TradeMessageOutboxRepository extends JpaRepository<TradeMessage
     );
 
     List<TradeMessageOutbox> findByStatus(OutboxStatus status);
+
+    boolean existsByTradeUuidAndIdLessThanAndStatusNot(
+            UUID tradeUuid,
+            Long id,
+            OutboxStatus status
+    );
 }

@@ -2,7 +2,6 @@ package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
-import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -78,11 +77,9 @@ class TradeServiceRequestTest {
     private final UUID chatRoomId = UUID.fromString("44444444-4444-4444-4444-444444444444");
 
     @Test
-    void requestsTradeFromProductAndMember() {
+    void requestsTradeFromProductAndRequestNicknames() {
         when(productClient.getProduct(productId)).thenReturn(product("ON_SALE"));
         when(chatClient.getRoom(chatRoomId)).thenReturn(room());
-        when(userClient.getUser(buyerId)).thenReturn(new MemberSnapshot(buyerId, "buyer", "buyer@example.com"));
-        when(userClient.getMemberSnapshot(sellerId)).thenReturn(new MemberSnapshot(sellerId, "seller", "seller@example.com"));
 
         TradeActionResponse response = tradeService.requestTrade(buyerId, request());
 
@@ -98,9 +95,10 @@ class TradeServiceRequestTest {
         assertThat(trade.getProductThumbnailKey()).isEqualTo("bleach.jpg");
         assertThat(trade.getDeliveryFeeAmount()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(trade.getSellerNickname()).isEqualTo("seller");
-        assertThat(trade.getBuyerEmail()).isEqualTo("buyer@example.com");
+        assertThat(trade.getBuyerNickname()).isEqualTo("buyer");
         assertThat(trade.getBuyerUuid()).isNotEqualTo(trade.getSellerUuid());
-        verify(userClient, never()).getUser(sellerId);
+        verify(userClient, never()).getUser(any());
+        verify(userClient, never()).getMemberSnapshot(any());
 
         ArgumentCaptor<TradeMessageOutbox> outbox = ArgumentCaptor.forClass(TradeMessageOutbox.class);
         verify(tradeMessageOutboxRepository).save(outbox.capture());
@@ -146,24 +144,12 @@ class TradeServiceRequestTest {
         verify(chatClient, never()).notifySystemMessage(any(), any(), any(), any(), any());
     }
 
-    @Test
-    void doesNotSaveWhenSellerProfileIsUnavailable() {
-        when(productClient.getProduct(productId)).thenReturn(product("ON_SALE"));
-        when(chatClient.getRoom(chatRoomId)).thenReturn(room());
-        when(userClient.getUser(buyerId)).thenReturn(new MemberSnapshot(buyerId, "buyer", "buyer@example.com"));
-        when(userClient.getMemberSnapshot(sellerId)).thenThrow(new BusinessException(ErrorCode.UPSTREAM_FAILED));
-
-        assertThatThrownBy(() -> tradeService.requestTrade(buyerId, request()))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getErrorCode())
-                .isEqualTo(ErrorCode.UPSTREAM_FAILED);
-        verify(tradeRepository, never()).save(any());
-    }
-
     private TradeRequest request() {
         TradeRequest request = new TradeRequest();
         request.setProductId(productId);
         request.setChatRoomId(chatRoomId);
+        request.setBuyerNickname("buyer");
+        request.setSellerNickname("seller");
         return request;
     }
 

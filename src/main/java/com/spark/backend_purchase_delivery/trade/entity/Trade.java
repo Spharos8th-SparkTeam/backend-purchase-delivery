@@ -64,12 +64,6 @@ public class Trade extends BaseEntity {
     @Column(name = "buyer_nickname", length = 30, nullable = false)
     private String buyerNickname;
 
-    @Column(name = "seller_email", length = 254, nullable = false)
-    private String sellerEmail;
-
-    @Column(name = "buyer_email", length = 254, nullable = false)
-    private String buyerEmail;
-
     @Column(name = "product_title", length = 100, nullable = false)
     private String productTitle;
 
@@ -174,9 +168,7 @@ public class Trade extends BaseEntity {
             String productThumbnailKey,
             BigDecimal productPriceAmount,
             String buyerNickname,
-            String buyerEmail,
-            String sellerNickname,
-            String sellerEmail
+            String sellerNickname
     ) {
         Trade trade = new Trade();
         trade.tradeUuid = UUID.randomUUID();
@@ -192,9 +184,7 @@ public class Trade extends BaseEntity {
         trade.membershipApplied = false;
         trade.feeRatePercent = FEE_RATE_PERCENT;
         trade.buyerNickname = buyerNickname;
-        trade.buyerEmail = buyerEmail;
         trade.sellerNickname = sellerNickname;
-        trade.sellerEmail = sellerEmail;
         return trade;
     }
 

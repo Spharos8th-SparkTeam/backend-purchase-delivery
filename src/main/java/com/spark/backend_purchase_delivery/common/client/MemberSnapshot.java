@@ -4,7 +4,6 @@ import java.util.UUID;
 
 public record MemberSnapshot(
         UUID userId,
-        String nickname,
-        String email
+        String nickname
 ) {
 }

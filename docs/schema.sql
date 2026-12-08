@@ -42,8 +42,6 @@ CREATE TABLE trade (
   payment_status VARCHAR(32) NOT NULL COMMENT '결제/환불 상태 (거래 단계와 별도)',
   seller_nickname VARCHAR(30) NOT NULL COMMENT '판매자 닉네임 스냅샷 (구매 시점)',
   buyer_nickname VARCHAR(30) NOT NULL COMMENT '구매자 닉네임 스냅샷',
-  seller_email VARCHAR(254) NOT NULL COMMENT '판매자 이메일 스냅샷',
-  buyer_email VARCHAR(254) NOT NULL COMMENT '구매자 이메일 스냅샷',
   product_title VARCHAR(100) NOT NULL COMMENT '상품명 스냅샷',
   product_thumbnail_key VARCHAR(255) NOT NULL COMMENT '상품 대표 이미지 키 스냅샷',
   product_price_amount DECIMAL(12,2) NOT NULL COMMENT '상품 가격 스냅샷 (USD)',

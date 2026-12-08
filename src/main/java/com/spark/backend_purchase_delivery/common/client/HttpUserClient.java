@@ -41,11 +41,10 @@ public class HttpUserClient implements UserClient {
                     throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
                 })
                 .body(UserProfile.class);
-        if (body == null || body.nickname() == null || body.nickname().isBlank()
-                || body.email() == null || body.email().isBlank()) {
+        if (body == null || body.nickname() == null || body.nickname().isBlank()) {
             throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
         }
-        return new MemberSnapshot(userId, body.nickname(), body.email());
+        return new MemberSnapshot(userId, body.nickname());
     }
 
     @Override
@@ -61,11 +60,10 @@ public class HttpUserClient implements UserClient {
                     throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
                 })
                 .body(UserProfile.class);
-        if (body == null || body.nickname() == null || body.nickname().isBlank()
-                || body.email() == null || body.email().isBlank()) {
+        if (body == null || body.nickname() == null || body.nickname().isBlank()) {
             throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
         }
-        return new MemberSnapshot(userId, body.nickname(), body.email());
+        return new MemberSnapshot(userId, body.nickname());
     }
 
     @Override

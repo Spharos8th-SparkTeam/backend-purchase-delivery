@@ -6,7 +6,7 @@
 
 | 요구사항 이름 | HTTP 메소드 | Version | URI | 비고 |
 |---|---|---|---|---|
-| 구매 신청 | POST | /api/v1 | /orders | Header: X-Member-UUID. body: productId, chatRoomId. 상품 상세, 구매자 본인 프로필, 서비스 토큰으로 판매자 스냅샷을 조회한다. 채팅방의 상품·구매자·판매자가 거래와 같아야 한다. 거래와 발송 대상을 같이 저장한 뒤 거래 UUID로 채팅 메시지를 보낸다 |
+| 구매 신청 | POST | /api/v1 | /orders | Header: X-Member-UUID. body: productId, chatRoomId, buyerNickname, sellerNickname. 상품 상세와 채팅방을 조회해 상품·구매자·판매자를 대조한다. 닉네임은 요청 body 스냅샷으로 저장하며 회원 서비스를 조회하지 않는다. 거래와 발송 대상을 같이 저장한 뒤 거래 UUID로 채팅 메시지를 보낸다 |
 | 구매 내역 목록 조회 | GET | /api/v1 | /orders | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 판매 내역 목록 조회 | GET | /api/v1 | /orders/sell | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs 포함 |

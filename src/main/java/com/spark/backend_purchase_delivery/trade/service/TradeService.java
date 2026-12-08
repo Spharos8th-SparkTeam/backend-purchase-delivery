@@ -3,7 +3,6 @@ package com.spark.backend_purchase_delivery.trade.service;
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
-import com.spark.backend_purchase_delivery.common.client.MemberSnapshot;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -105,11 +104,6 @@ public class TradeService {
             throw new BusinessException(ErrorCode.CHAT_ROOM_MISMATCH);
         }
 
-        MemberSnapshot buyer = userClient.getUser(buyerId);
-        MemberSnapshot seller = userClient.getMemberSnapshot(product.sellerId());
-        if (buyer.userId().equals(seller.userId())) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
         Trade trade = Trade.request(
                 buyerId,
                 product.sellerId(),
@@ -117,10 +111,8 @@ public class TradeService {
                 product.title(),
                 product.thumbnailFileName(),
                 product.price(),
-                buyer.nickname(),
-                buyer.email(),
-                seller.nickname(),
-                seller.email()
+                request.getBuyerNickname(),
+                request.getSellerNickname()
         );
         tradeRepository.save(trade);
         tradeStatusLogRepository.save(TradeStatusLog.record(

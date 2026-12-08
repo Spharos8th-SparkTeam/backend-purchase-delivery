@@ -1,23 +1,39 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
+import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.SellerAddress;
+import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
+import com.spark.backend_purchase_delivery.common.client.ProductClient;
+import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
+import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
+import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
+import com.spark.backend_purchase_delivery.trade.entity.TradeMessageOutbox;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
+import com.spark.backend_purchase_delivery.trade.enums.TradeMessageCode;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
+import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
@@ -35,6 +51,18 @@ public class TradeService {
             TradePhase.AWAITING_PAYMENT
     );
 
+    private static final Set<TradePhase> ADMIN_CANCEL_PHASES = EnumSet.of(
+            TradePhase.PAID,
+            TradePhase.SHIPPING,
+            TradePhase.DELIVERED
+    );
+
+    private static final Set<TradePhase> CONFIRMABLE_PHASES = EnumSet.of(
+            TradePhase.PAID,
+            TradePhase.SHIPPING,
+            TradePhase.DELIVERED
+    );
+
     private static final Set<TradePhase> LIST_VISIBLE_PHASES = EnumSet.of(
             TradePhase.PAID,
             TradePhase.SHIPPING,
@@ -44,9 +72,70 @@ public class TradeService {
             TradePhase.CANCELED
     );
 
+    private static final String ON_SALE = "ON_SALE";
+
     private final TradeRepository tradeRepository;
     private final TradeStatusLogRepository tradeStatusLogRepository;
     private final CancelReasonRepository cancelReasonRepository;
+    private final ShipmentRepository shipmentRepository;
+    private final ProductClient productClient;
+    private final UserClient userClient;
+    private final ChatClient chatClient;
+    private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Transactional
+    public TradeActionResponse requestTrade(UUID buyerId, TradeRequest request) {
+        ProductSnapshot product = productClient.getProduct(request.getProductId());
+        if (!ON_SALE.equals(product.status())) {
+            throw new BusinessException(ErrorCode.PRODUCT_NOT_ON_SALE);
+        }
+        if (buyerId.equals(product.sellerId())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        if (product.title() == null || product.title().isBlank()
+                || product.thumbnailFileName() == null || product.thumbnailFileName().isBlank()) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+        ChatRoomSnapshot room = chatClient.getRoom(request.getChatRoomId());
+        if (!buyerId.equals(room.buyerId())
+                || !product.sellerId().equals(room.sellerId())
+                || !product.productId().equals(room.productId())) {
+            throw new BusinessException(ErrorCode.CHAT_ROOM_MISMATCH);
+        }
+
+        Trade trade = Trade.request(
+                buyerId,
+                product.sellerId(),
+                product.productId(),
+                product.title(),
+                product.thumbnailFileName(),
+                product.price(),
+                request.getBuyerNickname(),
+                request.getSellerNickname()
+        );
+        tradeRepository.save(trade);
+        tradeStatusLogRepository.save(TradeStatusLog.record(
+                null,
+                TradePhase.REQUESTED,
+                buyerId,
+                "구매 신청",
+                trade.getTradeUuid(),
+                LocalDateTime.now()
+        ));
+        queueMessage(
+                trade.getTradeUuid(),
+                request.getChatRoomId(),
+                TradeMessageCode.PURCHASE_REQUEST,
+                purchaseRequestContent(product),
+                buyerId
+        );
+        return TradeActionResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(TradePhase.REQUESTED)
+                .message("구매를 신청했습니다")
+                .build();
+    }
 
     public List<TradeSummaryResponse> getPurchaseTrades(UUID memberId) {
         return tradeRepository
@@ -83,11 +172,24 @@ public class TradeService {
         if (!trade.isBuyer(memberId)) {
             throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
         }
-        if (trade.getPhase() != TradePhase.DELIVERED) {
+        if (!CONFIRMABLE_PHASES.contains(trade.getPhase())) {
             throw new BusinessException(ErrorCode.TRADE_NOT_CONFIRMABLE);
         }
 
         LocalDateTime confirmedAt = LocalDateTime.now();
+        TradePhase fromPhase = trade.getPhase();
+        if (fromPhase != TradePhase.DELIVERED) {
+            trade.markDelivered(confirmedAt);
+            saveStatusLog(
+                    fromPhase,
+                    TradePhase.DELIVERED,
+                    memberId,
+                    "수령 확인으로 배송 완료 처리",
+                    trade.getTradeUuid(),
+                    confirmedAt
+            );
+        }
+        markShipmentDelivered(trade.getTradeUuid(), confirmedAt);
         trade.markConfirmed(confirmedAt);
         saveStatusLog(
                 TradePhase.DELIVERED,
@@ -99,6 +201,82 @@ public class TradeService {
         );
 
         return actionResponse(trade, "구매가 확정되었습니다");
+    }
+
+    private void markShipmentDelivered(UUID tradeId, LocalDateTime deliveredAt) {
+        shipmentRepository.findByTradeUuid(tradeId).ifPresent(shipment -> {
+            if (shipment.getStatus() != ShipmentStatus.DELIVERED) {
+                shipment.markDelivered(deliveredAt);
+                shipmentRepository.save(shipment);
+            }
+        });
+    }
+
+    @Transactional
+    public TradeActionResponse acceptTrade(UUID tradeId, UUID sellerId, TradeAcceptRequest request) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!sellerId.equals(trade.getSellerUuid())) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() != TradePhase.REQUESTED) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_ACCEPTABLE);
+        }
+        SellerAddress address = userClient.getSellerAddress(sellerId, request.getAddressId());
+        UUID chatRoomId = chatRoomId(tradeId);
+        LocalDateTime acceptedAt = LocalDateTime.now();
+        trade.markAccepted(
+                acceptedAt,
+                address.recipientName(),
+                address.addressLine(),
+                address.addressDetail(),
+                address.postcode()
+        );
+        saveStatusLog(
+                TradePhase.REQUESTED,
+                TradePhase.AWAITING_PAYMENT,
+                sellerId,
+                "구매 수락",
+                trade.getTradeUuid(),
+                acceptedAt
+        );
+        queueMessage(
+                trade.getTradeUuid(),
+                chatRoomId,
+                TradeMessageCode.PAYMENT_REQUEST,
+                "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+                sellerId
+        );
+        return acceptResponse(trade);
+    }
+
+    @Transactional
+    public TradeActionResponse rejectTrade(UUID tradeId, UUID sellerId) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!sellerId.equals(trade.getSellerUuid())) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() != TradePhase.REQUESTED) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_REJECTABLE);
+        }
+        UUID chatRoomId = chatRoomId(tradeId);
+        LocalDateTime rejectedAt = LocalDateTime.now();
+        trade.markCanceled(sellerId, null, null, rejectedAt);
+        saveStatusLog(
+                TradePhase.REQUESTED,
+                TradePhase.CANCELED,
+                sellerId,
+                "구매 거절",
+                trade.getTradeUuid(),
+                rejectedAt
+        );
+        queueMessage(
+                trade.getTradeUuid(),
+                chatRoomId,
+                TradeMessageCode.PURCHASE_REJECTED,
+                "판매자가 구매 신청을 거절했습니다. 상품은 판매중으로 유지됩니다.",
+                sellerId
+        );
+        return actionResponse(trade, "구매 신청을 거절했습니다");
     }
 
     @Transactional
@@ -115,7 +293,7 @@ public class TradeService {
             saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
             return actionResponse(trade, "거래가 취소되었습니다");
         }
-        if (fromPhase == TradePhase.DELIVERED) {
+        if (ADMIN_CANCEL_PHASES.contains(fromPhase)) {
             trade.markCancelRequested(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCEL_REQUESTED, memberId, "취소 요청", trade.getTradeUuid(), now);
             return actionResponse(trade, "취소 요청이 접수되었습니다");
@@ -149,6 +327,21 @@ public class TradeService {
                 tradeId,
                 occurredAt
         ));
+    }
+
+    private TradeActionResponse acceptResponse(Trade trade) {
+        BigDecimal price = trade.getProductPriceAmount();
+        BigDecimal fee = price.multiply(trade.getFeeRatePercent())
+                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        return TradeActionResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(trade.getPhase())
+                .message("구매를 수락했습니다")
+                .productPriceAmount(price)
+                .feeRatePercent(trade.getFeeRatePercent())
+                .feeAmount(fee)
+                .netAmount(price.subtract(fee))
+                .build();
     }
 
     private TradeActionResponse actionResponse(Trade trade, String message) {
@@ -202,6 +395,33 @@ public class TradeService {
                 .updatedAt(trade.getUpdatedAt())
                 .statusLogs(statusLogs)
                 .build();
+    }
+
+    private UUID chatRoomId(UUID tradeId) {
+        return tradeMessageOutboxRepository
+                .findByTradeUuidAndSystemCode(tradeId, TradeMessageCode.PURCHASE_REQUEST)
+                .map(TradeMessageOutbox::getChatRoomUuid)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CHAT_ROOM_MISMATCH));
+    }
+
+    private void queueMessage(
+            UUID tradeId,
+            UUID chatRoomId,
+            TradeMessageCode systemCode,
+            String content,
+            UUID actorId
+    ) {
+        tradeMessageOutboxRepository.save(
+                TradeMessageOutbox.pending(tradeId, chatRoomId, systemCode, content, actorId)
+        );
+        eventPublisher.publishEvent(new QueuedTradeMessage(tradeId, systemCode));
+    }
+
+    private String purchaseRequestContent(ProductSnapshot product) {
+        return product.title()
+                + " · $"
+                + product.price().stripTrailingZeros().toPlainString()
+                + " 구매를 신청합니다. 판매 승인을 부탁드려요.";
     }
 
     private TradeStatusLogResponse toStatusLog(TradeStatusLog log) {

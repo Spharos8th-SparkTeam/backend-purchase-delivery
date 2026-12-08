@@ -1,8 +1,9 @@
 package com.spark.backend_purchase_delivery.trade.controller;
 
-import com.spark.backend_purchase_delivery.common.error.BusinessException;
-import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.common.auth.LoginMember;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
@@ -30,13 +31,24 @@ import java.util.UUID;
 public class TradeController {
 
     private final TradeService tradeService;
+    private final LoginMember loginMember;
+
+    @Operation(summary = "구매 신청")
+    @PostMapping
+    public ResponseEntity<TradeActionResponse> requestTrade(
+            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Valid @RequestBody TradeRequest request
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.requestTrade(memberId, request));
+    }
 
     @Operation(summary = "구매 내역 목록 조회")
     @GetMapping
     public ResponseEntity<List<TradeSummaryResponse>> getPurchaseTrades(
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        validateMemberId(memberId);
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getPurchaseTrades(memberId));
     }
 
@@ -45,7 +57,7 @@ public class TradeController {
     public ResponseEntity<List<TradeSummaryResponse>> getSellTrades(
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        validateMemberId(memberId);
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getSellTrades(memberId));
     }
 
@@ -55,8 +67,29 @@ public class TradeController {
             @PathVariable UUID tradeId,
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        validateMemberId(memberId);
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getTradeDetail(tradeId, memberId));
+    }
+
+    @Operation(summary = "구매 수락")
+    @PostMapping("/{tradeId}/accept")
+    public ResponseEntity<TradeActionResponse> acceptTrade(
+            @PathVariable UUID tradeId,
+            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Valid @RequestBody TradeAcceptRequest request
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.acceptTrade(tradeId, memberId, request));
+    }
+
+    @Operation(summary = "구매 거절")
+    @PostMapping("/{tradeId}/reject")
+    public ResponseEntity<TradeActionResponse> rejectTrade(
+            @PathVariable UUID tradeId,
+            @RequestHeader("X-Member-UUID") UUID memberId
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.rejectTrade(tradeId, memberId));
     }
 
     @Operation(summary = "구매 확정")
@@ -65,7 +98,7 @@ public class TradeController {
             @PathVariable UUID tradeId,
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        validateMemberId(memberId);
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.confirmTrade(tradeId, memberId));
     }
 
@@ -76,13 +109,8 @@ public class TradeController {
             @RequestHeader("X-Member-UUID") UUID memberId,
             @Valid @RequestBody TradeCancelRequest request
     ) {
-        validateMemberId(memberId);
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.cancelTrade(tradeId, memberId, request));
     }
 
-    private void validateMemberId(UUID memberId) {
-        if (memberId == null) {
-            throw new BusinessException(ErrorCode.MISSING_MEMBER_UUID);
-        }
-    }
 }

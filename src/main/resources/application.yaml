@@ -20,6 +20,12 @@ spring:
     database-platform: org.hibernate.dialect.MySQLDialect
     open-in-view: false
 
+clients:
+  product-base-url: ${PRODUCT_BASE_URL:http://backend-product}
+  user-base-url: ${USER_BASE_URL:http://user-service}
+  chat-base-url: ${CHAT_BASE_URL:http://backend-chat}
+  service-api-token: ${SERVICE_API_TOKEN:}
+
 eureka:
   client:
     register-with-eureka: true

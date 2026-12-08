@@ -1,7 +1,8 @@
 -- backend-purchase-delivery 스키마
--- 소유 테이블: cancel_reason, trade, trade_status_log, shipment, shipment_checkpoint
+-- 소유 테이블: cancel_reason, trade, trade_status_log, trade_message_outbox, shipment, shipment_checkpoint
 -- ERD에서는 created_at/updated_at 을 BaseEntity 공통으로 생략한다.
--- 물리 DDL에는 JPA BaseEntity 매핑을 위해 trade, shipment 에만 둔다.
+-- 물리 DDL에는 JPA BaseEntity 매핑이 있는 테이블에 created_at/updated_at 을 둔다.
+-- 신규 설치는 이 파일만으로 앱 기동에 필요한 테이블/컬럼을 맞춘다.
 --
 -- [식별자 정책]
 -- 팀 합의에 따라 서비스 내부 연관도 UUID 컬럼으로 둔다.
@@ -10,6 +11,13 @@
 --
 -- [통화 정책]
 -- 금액 단위는 USD 단일 통화다. trade 에 currency_code 컬럼을 두지 않는다.
+--
+-- [기존 DB 업그레이드]
+-- trade.buyer_email / trade.seller_email 은 더 이상 쓰지 않는다 (이 파일에도 없다).
+-- 이미 해당 NOT NULL 컬럼이 있는 DB는 앱 배포 전에
+-- docs/migrations/20261208_01_trade_email_nullable.sql 을 적용한다.
+-- 구버전 트래픽이 끝난 뒤 20261208_02_trade_email_drop.sql 로 컬럼을 제거한다.
+-- ddl-auto: update 만으로는 컬럼이 제거되지 않는다.
 
 CREATE DATABASE IF NOT EXISTS trade
   DEFAULT CHARACTER SET utf8mb4
@@ -42,13 +50,12 @@ CREATE TABLE trade (
   payment_status VARCHAR(32) NOT NULL COMMENT '결제/환불 상태 (거래 단계와 별도)',
   seller_nickname VARCHAR(30) NOT NULL COMMENT '판매자 닉네임 스냅샷 (구매 시점)',
   buyer_nickname VARCHAR(30) NOT NULL COMMENT '구매자 닉네임 스냅샷',
-  seller_email VARCHAR(254) NOT NULL COMMENT '판매자 이메일 스냅샷',
-  buyer_email VARCHAR(254) NOT NULL COMMENT '구매자 이메일 스냅샷',
   product_title VARCHAR(100) NOT NULL COMMENT '상품명 스냅샷',
   product_thumbnail_key VARCHAR(255) NOT NULL COMMENT '상품 대표 이미지 키 스냅샷',
   product_price_amount DECIMAL(12,2) NOT NULL COMMENT '상품 가격 스냅샷 (USD)',
   delivery_fee_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '배송비 스냅샷 (USD)',
   membership_applied TINYINT(1) NOT NULL DEFAULT 0 COMMENT '결제 시 멤버십 적용 여부',
+  fee_rate_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00 COMMENT '수수료율 (%)',
   buyer_recipient_name VARCHAR(100) NULL COMMENT '구매자 수령인 이름',
   buyer_address_line VARCHAR(255) NULL COMMENT '구매자 배송 주소',
   buyer_address_detail VARCHAR(150) NULL COMMENT '구매자 상세 주소',
@@ -58,6 +65,11 @@ CREATE TABLE trade (
   seller_address_line VARCHAR(255) NULL COMMENT '판매자 주소',
   seller_address_detail VARCHAR(150) NULL COMMENT '판매자 상세 주소',
   seller_postcode VARCHAR(20) NULL COMMENT '판매자 우편번호',
+  payout_holder_name VARCHAR(100) NULL COMMENT '정산 계좌 예금주 스냅샷',
+  payout_bank_name VARCHAR(100) NULL COMMENT '정산 은행명 스냅샷',
+  payout_bank_code VARCHAR(20) NULL COMMENT '정산 은행 코드 스냅샷',
+  payout_account_cipher VARCHAR(512) NULL COMMENT '정산 계좌번호 암호문',
+  payout_encryption_key_id VARCHAR(64) NULL COMMENT '정산 계좌 암호 키 ID',
   cancel_reason_code VARCHAR(40) NULL COMMENT '취소 사유 코드',
   cancel_detail VARCHAR(500) NULL COMMENT '취소 상세 설명',
   canceled_by_uuid CHAR(36) NULL COMMENT '취소를 요청/실행한 회원 UUID',
@@ -78,7 +90,7 @@ CREATE TABLE trade (
   KEY ix_trade_product (product_uuid),
   KEY ix_trade_accept_due (phase, accept_due_at),
   KEY ix_trade_confirm_due (phase, confirm_due_at)
-) COMMENT='거래 원장. 정산 계좌 스냅샷(payout_*)은 정산 서비스 소유';
+) COMMENT='거래 원장. 정산 계좌 스냅샷(payout_*)은 판매자 수락 이후 거래에 복사';
 
 -- -----------------------------------------------------
 -- trade_status_log: 거래 단계 이력
@@ -94,6 +106,24 @@ CREATE TABLE trade_status_log (
   PRIMARY KEY (id),
   KEY ix_trade_status_log (trade_uuid, occurred_at)
 ) COMMENT='거래 단계 이력';
+
+-- -----------------------------------------------------
+-- trade_message_outbox: 채팅 시스템 메시지 발송 대기
+-- -----------------------------------------------------
+CREATE TABLE trade_message_outbox (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  trade_uuid CHAR(36) NOT NULL COMMENT '어느 거래 메시지인지',
+  system_code VARCHAR(40) NOT NULL COMMENT '시스템 메시지 코드',
+  chat_room_uuid CHAR(36) NOT NULL COMMENT '채팅방 UUID',
+  actor_member_uuid CHAR(36) NOT NULL COMMENT '발송 주체 회원 UUID',
+  content VARCHAR(500) NOT NULL COMMENT '시스템 메시지 본문',
+  status VARCHAR(20) NOT NULL COMMENT 'PENDING / SENT',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_trade_message_outbox_trade_code (trade_uuid, system_code),
+  KEY ix_trade_message_outbox_status (status)
+) COMMENT='거래 채팅 시스템 메시지 outbox';
 
 -- -----------------------------------------------------
 -- shipment: 배송(운송장)

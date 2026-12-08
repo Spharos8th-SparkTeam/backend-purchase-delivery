@@ -14,6 +14,15 @@ spring:
     database-platform: org.hibernate.dialect.H2Dialect
     open-in-view: false
 
+clients:
+  product-base-url: http://backend-product
+  user-base-url: http://user-service
+  chat-base-url: http://backend-chat
+  service-api-token: test-service-token
+  outbox-delay-ms: 600000
+
+GATEWAY_INTERNAL_TOKEN_SECRET: ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=
+
 eureka:
   client:
     enabled: false

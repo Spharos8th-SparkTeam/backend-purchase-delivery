@@ -10,6 +10,13 @@
 --
 -- [통화 정책]
 -- 금액 단위는 USD 단일 통화다. trade 에 currency_code 컬럼을 두지 않는다.
+--
+-- [기존 DB 업그레이드]
+-- trade.buyer_email / trade.seller_email 은 더 이상 쓰지 않는다 (이 파일에도 없다).
+-- 이미 해당 NOT NULL 컬럼이 있는 DB는 앱 배포 전에
+-- docs/migrations/20261208_01_trade_email_nullable.sql 을 적용한다.
+-- 구버전 트래픽이 끝난 뒤 20261208_02_trade_email_drop.sql 로 컬럼을 제거한다.
+-- ddl-auto: update 만으로는 컬럼이 제거되지 않는다.
 
 CREATE DATABASE IF NOT EXISTS trade
   DEFAULT CHARACTER SET utf8mb4

@@ -57,7 +57,7 @@ backend-purchase-delivery
 
 - JDK 17
 - MySQL (로컬 `localhost:3306`, 데이터베이스 `trade`)
-- `.env.example`을 참고해 로컬 `.env`를 구성한다
+- `.env.example`을 참고해 프로젝트 루트에 `.env`를 둔다. 앱이 이 파일을 읽는다.
 
 ### 환경변수
 

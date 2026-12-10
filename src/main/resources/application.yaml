@@ -1,8 +1,10 @@
 server:
-  port: 8080
+  port: 0
   forward-headers-strategy: framework
 
 spring:
+  config:
+    import: optional:file:./.env[.properties]
   application:
     name: backend-purchase-delivery
   datasource:
@@ -19,6 +21,12 @@ spring:
         format_sql: true
     database-platform: org.hibernate.dialect.MySQLDialect
     open-in-view: false
+
+clients:
+  product-base-url: ${PRODUCT_BASE_URL:http://backend-product}
+  user-base-url: ${USER_BASE_URL:http://user-service}
+  chat-base-url: ${CHAT_BASE_URL:http://backend-chat}
+  service-api-token: ${SERVICE_API_TOKEN:}
 
 eureka:
   client:

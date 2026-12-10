@@ -53,10 +53,10 @@ class TradeStateTransitionConcurrencyTest {
                     INSERT INTO trade (
                         trade_uuid, product_uuid, seller_uuid, buyer_uuid,
                         phase, payment_status,
-                        seller_nickname, buyer_nickname, seller_email, buyer_email,
+                        seller_nickname, buyer_nickname,
                         product_title, product_thumbnail_key, product_price_amount,
-                        delivery_fee_amount, membership_applied
-                    ) VALUES (?, ?, ?, ?, 'DELIVERED', 'PAID', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        delivery_fee_amount, membership_applied, fee_rate_percent
+                    ) VALUES (?, ?, ?, ?, 'DELIVERED', 'PAID', ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     tradeId,
                     "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -64,13 +64,12 @@ class TradeStateTransitionConcurrencyTest {
                     BUYER_ID,
                     "seller",
                     "buyer",
-                    "seller@example.com",
-                    "buyer@example.com",
                     "toy",
                     "products/toy.jpg",
                     10.00,
                     1.00,
-                    false
+                    false,
+                    10.00
             );
         });
 

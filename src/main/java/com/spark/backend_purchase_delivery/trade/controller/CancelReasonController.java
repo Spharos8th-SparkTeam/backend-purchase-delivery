@@ -1,7 +1,6 @@
 package com.spark.backend_purchase_delivery.trade.controller;
 
-import com.spark.backend_purchase_delivery.common.error.BusinessException;
-import com.spark.backend_purchase_delivery.common.error.ErrorCode;
+import com.spark.backend_purchase_delivery.common.auth.LoginMember;
 import com.spark.backend_purchase_delivery.trade.dto.response.CancelReasonResponse;
 import com.spark.backend_purchase_delivery.trade.service.CancelReasonService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,15 +22,14 @@ import java.util.UUID;
 public class CancelReasonController {
 
     private final CancelReasonService cancelReasonService;
+    private final LoginMember loginMember;
 
     @Operation(summary = "취소 사유 목록 조회")
     @GetMapping
     public ResponseEntity<List<CancelReasonResponse>> getCancelReasons(
             @RequestHeader("X-Member-UUID") UUID memberId
     ) {
-        if (memberId == null) {
-            throw new BusinessException(ErrorCode.MISSING_MEMBER_UUID);
-        }
+        loginMember.requireMatching(memberId);
         return ResponseEntity.ok(cancelReasonService.getCancelReasons());
     }
 }

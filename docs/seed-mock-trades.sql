@@ -44,7 +44,7 @@ WHERE trade_uuid IN (
 INSERT INTO trade (
   trade_uuid, product_uuid, seller_uuid, buyer_uuid,
   phase, payment_status,
-  seller_nickname, buyer_nickname, seller_email, buyer_email,
+  seller_nickname, buyer_nickname,
   product_title, product_thumbnail_key, product_price_amount, delivery_fee_amount,
   membership_applied,
   buyer_recipient_name, buyer_address_line, buyer_address_detail, buyer_postcode,
@@ -55,7 +55,7 @@ INSERT INTO trade (
   '22222222-2222-2222-2222-222222222222',
   '11111111-1111-1111-1111-111111111111',
   'SHIPPING', 'PAID',
-  'sellerKim', 'buyerLee', 'seller@example.com', 'buyer@example.com',
+  'sellerKim', 'buyerLee',
   'Nike Dunk Low', 'products/thumb/dunk-low.jpg', 120.00, 5.00,
   0,
   '이은', 'Seoul Gangnam', '101호', '06236',
@@ -84,7 +84,7 @@ INSERT INTO shipment_checkpoint (shipment_uuid, status_code, description, occurr
 INSERT INTO trade (
   trade_uuid, product_uuid, seller_uuid, buyer_uuid,
   phase, payment_status,
-  seller_nickname, buyer_nickname, seller_email, buyer_email,
+  seller_nickname, buyer_nickname,
   product_title, product_thumbnail_key, product_price_amount, delivery_fee_amount,
   membership_applied,
   buyer_recipient_name, buyer_address_line, buyer_address_detail, buyer_postcode,
@@ -95,7 +95,7 @@ INSERT INTO trade (
   '22222222-2222-2222-2222-222222222222',
   '11111111-1111-1111-1111-111111111111',
   'PAID', 'PAID',
-  'sellerKim', 'buyerLee', 'seller@example.com', 'buyer@example.com',
+  'sellerKim', 'buyerLee',
   'LEGO Star Wars', 'products/thumb/lego-sw.jpg', 89.99, 3.00,
   0,
   '이은', 'Seoul Gangnam', '101호', '06236',
@@ -111,7 +111,7 @@ INSERT INTO trade_status_log (from_phase, to_phase, actor_uuid, reason_text, tra
 INSERT INTO trade (
   trade_uuid, product_uuid, seller_uuid, buyer_uuid,
   phase, payment_status,
-  seller_nickname, buyer_nickname, seller_email, buyer_email,
+  seller_nickname, buyer_nickname,
   product_title, product_thumbnail_key, product_price_amount, delivery_fee_amount,
   membership_applied
 ) VALUES (
@@ -120,7 +120,7 @@ INSERT INTO trade (
   '22222222-2222-2222-2222-222222222222',
   '11111111-1111-1111-1111-111111111111',
   'REQUESTED', 'PENDING',
-  'sellerKim', 'buyerLee', 'seller@example.com', 'buyer@example.com',
+  'sellerKim', 'buyerLee',
   'Hidden Purchase', 'products/thumb/hidden.jpg', 50.00, 0.00,
   0
 );
@@ -134,7 +134,7 @@ INSERT INTO trade (
 INSERT INTO trade (
   trade_uuid, product_uuid, seller_uuid, buyer_uuid,
   phase, payment_status,
-  seller_nickname, buyer_nickname, seller_email, buyer_email,
+  seller_nickname, buyer_nickname,
   product_title, product_thumbnail_key, product_price_amount, delivery_fee_amount,
   membership_applied,
   buyer_recipient_name, buyer_address_line, buyer_address_detail, buyer_postcode,
@@ -145,7 +145,7 @@ INSERT INTO trade (
   '11111111-1111-1111-1111-111111111111',
   '33333333-3333-3333-3333-333333333333',
   'DELIVERED', 'PAID',
-  'buyerLee', 'buyerPark', 'buyer@example.com', 'park@example.com',
+  'buyerLee', 'buyerPark',
   'Hot Wheels Set', 'products/thumb/hotwheels.jpg', 45.00, 4.00,
   0,
   '박민', 'Busan Haeundae', '502호', '48094',

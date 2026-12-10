@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -26,6 +27,8 @@ import java.util.UUID;
 @Table(name = "trade")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Trade extends BaseEntity {
+
+    private static final BigDecimal FEE_RATE_PERCENT = new BigDecimal("10.00");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,12 +64,6 @@ public class Trade extends BaseEntity {
     @Column(name = "buyer_nickname", length = 30, nullable = false)
     private String buyerNickname;
 
-    @Column(name = "seller_email", length = 254, nullable = false)
-    private String sellerEmail;
-
-    @Column(name = "buyer_email", length = 254, nullable = false)
-    private String buyerEmail;
-
     @Column(name = "product_title", length = 100, nullable = false)
     private String productTitle;
 
@@ -81,6 +78,10 @@ public class Trade extends BaseEntity {
 
     @Column(name = "membership_applied", nullable = false)
     private boolean membershipApplied;
+
+    @ColumnDefault("10.00")
+    @Column(name = "fee_rate_percent", precision = 5, scale = 2, nullable = false)
+    private BigDecimal feeRatePercent;
 
     @Column(name = "buyer_recipient_name", length = 100)
     private String buyerRecipientName;
@@ -108,6 +109,22 @@ public class Trade extends BaseEntity {
 
     @Column(name = "seller_postcode", length = 20)
     private String sellerPostcode;
+
+    // 이 거래에 고른 정산 계좌. 판매자가 고르기 전에는 비어 있고, 번호는 암호문만 둔다.
+    @Column(name = "payout_holder_name", length = 100)
+    private String payoutHolderName;
+
+    @Column(name = "payout_bank_name", length = 100)
+    private String payoutBankName;
+
+    @Column(name = "payout_bank_code", length = 20)
+    private String payoutBankCode;
+
+    @Column(name = "payout_account_cipher", length = 512)
+    private String payoutAccountCipher;
+
+    @Column(name = "payout_encryption_key_id", length = 64)
+    private String payoutEncryptionKeyId;
 
     @Column(name = "cancel_reason_code", length = 40)
     private String cancelReasonCode;
@@ -143,12 +160,66 @@ public class Trade extends BaseEntity {
     @Column(name = "canceled_at")
     private LocalDateTime canceledAt;
 
+    public static Trade request(
+            UUID buyerId,
+            UUID sellerId,
+            UUID productId,
+            String productTitle,
+            String productThumbnailKey,
+            BigDecimal productPriceAmount,
+            String buyerNickname,
+            String sellerNickname
+    ) {
+        Trade trade = new Trade();
+        trade.tradeUuid = UUID.randomUUID();
+        trade.buyerUuid = buyerId;
+        trade.sellerUuid = sellerId;
+        trade.productUuid = productId;
+        trade.phase = TradePhase.REQUESTED;
+        trade.paymentStatus = TradePaymentStatus.PENDING;
+        trade.productTitle = productTitle;
+        trade.productThumbnailKey = productThumbnailKey;
+        trade.productPriceAmount = productPriceAmount;
+        trade.deliveryFeeAmount = BigDecimal.ZERO;
+        trade.membershipApplied = false;
+        trade.feeRatePercent = FEE_RATE_PERCENT;
+        trade.buyerNickname = buyerNickname;
+        trade.sellerNickname = sellerNickname;
+        return trade;
+    }
+
     public boolean isParticipant(UUID memberId) {
         return buyerUuid.equals(memberId) || sellerUuid.equals(memberId);
     }
 
     public boolean isBuyer(UUID memberId) {
         return buyerUuid.equals(memberId);
+    }
+
+    public void markAccepted(
+            LocalDateTime acceptedAt,
+            String recipientName,
+            String addressLine,
+            String addressDetail,
+            String postcode
+    ) {
+        this.phase = TradePhase.AWAITING_PAYMENT;
+        this.acceptedAt = acceptedAt;
+        this.sellerRecipientName = recipientName;
+        this.sellerAddressLine = addressLine;
+        this.sellerAddressDetail = addressDetail;
+        this.sellerPostcode = postcode;
+    }
+
+    public void markShipped() {
+        this.phase = TradePhase.SHIPPING;
+    }
+
+    public void markDelivered(LocalDateTime deliveredAt) {
+        this.phase = TradePhase.DELIVERED;
+        if (this.deliveredAt == null) {
+            this.deliveredAt = deliveredAt;
+        }
     }
 
     public void markConfirmed(LocalDateTime confirmedAt) {

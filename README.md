@@ -57,7 +57,7 @@ backend-purchase-delivery
 
 - JDK 17
 - MySQL (로컬 `localhost:3306`, 데이터베이스 `trade`)
-- `.env.example`을 참고해 로컬 `.env`를 구성한다
+- `.env.example`을 참고해 프로젝트 루트에 `.env`를 둔다. 앱이 이 파일을 읽는다.
 
 ### 환경변수
 
@@ -67,6 +67,7 @@ backend-purchase-delivery
 | `DB_USERNAME` | DB 사용자 |
 | `DB_PASSWORD` | DB 비밀번호 |
 | `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE` | Eureka 주소. 없으면 `http://localhost:8761/eureka/` |
+| `SERVER_PORT` | 서버 포트. 기본 `0`(동적 할당). 로컬에서 고정하려면 예: `8080` |
 
 ### 실행
 
@@ -78,8 +79,8 @@ gradlew.bat bootRun
 ./gradlew bootRun
 ```
 
-- 서버 포트: `8080`
-- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+- 로컬 서버 포트: 기본 `0`(동적 할당). Eureka 없이 Swagger를 직접 볼 때는 기동 로그의 할당 포트를 확인하거나, `.env`에 `SERVER_PORT=8080`처럼 고정한다.
+- Swagger UI: `http://localhost:{port}/swagger-ui/index.html`
 
 ## 협업 및 Git 브랜치 전략
 

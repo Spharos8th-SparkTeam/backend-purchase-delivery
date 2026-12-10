@@ -29,8 +29,6 @@ public class CancelReasonController {
 
     @Operation(summary = "취소 사유 목록 조회")
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.MEMBER_UUID_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.INTERNAL_TOKEN_SCHEME)
     @GetMapping
     public ResponseEntity<List<CancelReasonResponse>> getCancelReasons(
             @Parameter(hidden = true)

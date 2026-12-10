@@ -33,8 +33,6 @@ public class ShipmentController {
 
     @Operation(summary = "운송장 등록")
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.MEMBER_UUID_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.INTERNAL_TOKEN_SCHEME)
     @PostMapping("/{tradeId}/shipments")
     public ResponseEntity<ShipmentResponse> registerShipment(
             @PathVariable UUID tradeId,
@@ -48,8 +46,6 @@ public class ShipmentController {
 
     @Operation(summary = "배송 조회")
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.MEMBER_UUID_SCHEME)
-    @SecurityRequirement(name = SwaggerConfig.INTERNAL_TOKEN_SCHEME)
     @GetMapping("/{tradeId}/shipments")
     public ResponseEntity<ShipmentResponse> getShipment(
             @PathVariable UUID tradeId,

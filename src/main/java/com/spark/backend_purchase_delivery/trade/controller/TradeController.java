@@ -5,6 +5,7 @@ import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
+import com.spark.backend_purchase_delivery.trade.dto.response.TradeCountResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.service.TradeService;
@@ -59,6 +60,15 @@ public class TradeController {
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getSellTrades(memberId));
+    }
+
+    @Operation(summary = "마이페이지 구매 판매 건수 조회")
+    @GetMapping("/counts")
+    public ResponseEntity<TradeCountResponse> getTradeCounts(
+            @RequestHeader("X-Member-UUID") UUID memberId
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.getTradeCounts(memberId));
     }
 
     @Operation(summary = "거래 상세 조회")

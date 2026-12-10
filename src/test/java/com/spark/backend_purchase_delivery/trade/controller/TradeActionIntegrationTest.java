@@ -64,6 +64,20 @@ class TradeActionIntegrationTest {
     }
 
     @Test
+    void returnsMyPageTradeCounts() throws Exception {
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", PAID_TRADE_ID);
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", DELIVERED_TRADE_ID);
+        insertTradeAsSeller("12121212-1212-1212-1212-121212121212", "CONFIRMED", "PAID");
+
+        mockMvc.perform(get("/api/v1/orders/counts")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purchaseCount").value(2))
+                .andExpect(jsonPath("$.sellCount").value(1));
+    }
+
+    @Test
     void cancelReasonsConfirmAndCancel() throws Exception {
         mockMvc.perform(get("/api/v1/cancel-reasons")
                         .header("X-Member-UUID", BUYER_ID)
@@ -221,6 +235,21 @@ class TradeActionIntegrationTest {
     }
 
     private void insertTrade(String tradeId, String phase, String paymentStatus) {
+        insertTrade(tradeId, phase, paymentStatus, SELLER_ID, BUYER_ID);
+    }
+
+    private void insertTradeAsSeller(String tradeId, String phase, String paymentStatus) {
+        insertTrade(tradeId, phase, paymentStatus, BUYER_ID, SELLER_ID);
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", tradeId);
+    }
+
+    private void insertTrade(
+            String tradeId,
+            String phase,
+            String paymentStatus,
+            String sellerId,
+            String buyerId
+    ) {
         jdbcTemplate.update("""
                 INSERT INTO trade (
                     trade_uuid, product_uuid, seller_uuid, buyer_uuid,
@@ -232,8 +261,8 @@ class TradeActionIntegrationTest {
                 """,
                 tradeId,
                 "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                SELLER_ID,
-                BUYER_ID,
+                sellerId,
+                buyerId,
                 phase,
                 paymentStatus,
                 "seller",

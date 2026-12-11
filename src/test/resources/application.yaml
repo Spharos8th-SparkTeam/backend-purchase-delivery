@@ -18,6 +18,7 @@ clients:
   product-base-url: http://backend-product
   user-base-url: http://user-service
   chat-base-url: http://backend-chat
+  payment-base-url: http://backend-payment
   service-api-token: test-service-token
   outbox-delay-ms: 600000
 

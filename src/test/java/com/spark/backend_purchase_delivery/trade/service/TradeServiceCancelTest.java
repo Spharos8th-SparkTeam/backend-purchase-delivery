@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
@@ -62,6 +63,9 @@ class TradeServiceCancelTest {
     private ChatClient chatClient;
 
     @Mock
+    private PaymentClient paymentClient;
+
+    @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;
 
     @Mock
@@ -89,6 +93,39 @@ class TradeServiceCancelTest {
         assertThat(trade.getCanceledAt()).isNotNull();
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.CANCELED);
         assertThat(savedLog().getToPhase()).isEqualTo(TradePhase.CANCELED);
+        verify(paymentClient, never()).cancelPayment(any(), any());
+    }
+
+    @Test
+    void cancelsAwaitingPaymentAndExpiresCheckout() throws Exception {
+        UUID paymentUuid = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentUuid);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+
+        TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
+
+        assertThat(response.getPhase()).isEqualTo(TradePhase.CANCELED);
+        verify(paymentClient).cancelPayment(paymentUuid, buyerId);
+    }
+
+    @Test
+    void refusesCancelWhenPaymentAlreadyCompleted() throws Exception {
+        UUID paymentUuid = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentUuid);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+        org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED))
+                .when(paymentClient).cancelPayment(paymentUuid, buyerId);
+
+        assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED);
+        verify(tradeStatusLogRepository, never()).save(any());
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
     }
 
     @Test
@@ -104,6 +141,7 @@ class TradeServiceCancelTest {
         assertThat(trade.getCancelRequestedAt()).isNotNull();
         assertThat(trade.getCanceledAt()).isNull();
         assertThat(savedLog().getToPhase()).isEqualTo(TradePhase.CANCEL_REQUESTED);
+        verify(paymentClient, never()).cancelPayment(any(), any());
     }
 
     @Test
@@ -141,6 +179,7 @@ class TradeServiceCancelTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
         verify(cancelReasonRepository, never()).findByReasonCode(any());
+        verify(paymentClient, never()).cancelPayment(any(), any());
     }
 
     @Test

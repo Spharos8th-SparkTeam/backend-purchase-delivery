@@ -9,12 +9,12 @@ ReSpark(글로벌 완구 중고거래 플랫폼)의 **구매/배송 서비스**�
 
 ## 주요 기능
 
+- 구매 신청 / 수락 / 거절
 - 구매/판매 내역 조회 및 상세
+- 결제 요청 바인딩·결제 성공 반영 (결제 서비스 연동)
 - 구매 확정
-- 거래 취소
-- 배송 조회
-
-> 현재는 서비스 기본 환경 설정 단계이며, 위 기능은 순차적으로 구현한다.
+- 거래 취소 (결제 전 취소 시 Checkout Session expire 연동)
+- 운송장 등록 / 배송 조회
 
 ## 기술 스택
 
@@ -67,6 +67,11 @@ backend-purchase-delivery
 | `DB_USERNAME` | DB 사용자 |
 | `DB_PASSWORD` | DB 비밀번호 |
 | `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE` | Eureka 주소. 없으면 `http://localhost:8761/eureka/` |
+| `PRODUCT_BASE_URL` | 상품 서비스. 기본 `http://backend-product` |
+| `USER_BASE_URL` | 회원 서비스. 기본 `http://user-service` |
+| `CHAT_BASE_URL` | 채팅 서비스. 기본 `http://backend-chat` |
+| `PAYMENT_BASE_URL` | 결제 서비스. 기본 `http://backend-payment` |
+| `SERVICE_API_TOKEN` | 회원 내부 스냅샷 조회용 서비스 토큰 |
 | `SERVER_PORT` | 서버 포트. 기본 `0`(동적 할당). 로컬에서 고정하려면 예: `8080` |
 
 ### 실행

@@ -142,6 +142,11 @@ public class Trade extends BaseEntity {
     @Column(name = "accepted_at")
     private LocalDateTime acceptedAt;
 
+    // 결제 서비스 Checkout 생성 시 바인딩. 결제 전 취소 시 Session expire에 쓴다.
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "payment_uuid", length = 36)
+    private UUID paymentUuid;
+
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
@@ -209,6 +214,17 @@ public class Trade extends BaseEntity {
         this.sellerAddressLine = addressLine;
         this.sellerAddressDetail = addressDetail;
         this.sellerPostcode = postcode;
+    }
+
+    public void bindPayment(UUID paymentUuid) {
+        this.paymentUuid = paymentUuid;
+    }
+
+    public void markPaid(UUID paymentUuid, LocalDateTime paidAt) {
+        this.phase = TradePhase.PAID;
+        this.paymentStatus = TradePaymentStatus.PAID;
+        this.paymentUuid = paymentUuid;
+        this.paidAt = paidAt;
     }
 
     public void markShipped() {

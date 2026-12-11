@@ -74,7 +74,7 @@ class TradeActionIntegrationTest {
                         .header("X-Internal-Token", token(BUYER_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.purchaseCount").value(2))
-                .andExpect(jsonPath("$.sellCount").value(1));
+                .andExpect(jsonPath("$.saleCount").value(1));
     }
 
     @Test

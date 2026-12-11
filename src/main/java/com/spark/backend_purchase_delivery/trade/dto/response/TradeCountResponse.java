@@ -8,5 +8,5 @@ import lombok.Getter;
 public class TradeCountResponse {
 
     private long purchaseCount;
-    private long sellCount;
+    private long saleCount;
 }

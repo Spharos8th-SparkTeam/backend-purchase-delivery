@@ -160,7 +160,7 @@ public class TradeService {
                         memberId,
                         LIST_VISIBLE_PHASES
                 ))
-                .sellCount(tradeRepository.countBySellerUuidAndPhaseInAndPaidAtIsNotNull(
+                .saleCount(tradeRepository.countBySellerUuidAndPhaseInAndPaidAtIsNotNull(
                         memberId,
                         LIST_VISIBLE_PHASES
                 ))

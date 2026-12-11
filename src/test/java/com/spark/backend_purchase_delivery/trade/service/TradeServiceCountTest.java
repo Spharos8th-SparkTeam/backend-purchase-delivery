@@ -79,7 +79,7 @@ class TradeServiceCountTest {
         TradeCountResponse response = tradeService.getTradeCounts(memberId);
 
         assertThat(response.getPurchaseCount()).isEqualTo(2L);
-        assertThat(response.getSellCount()).isEqualTo(4L);
+        assertThat(response.getSaleCount()).isEqualTo(4L);
         verify(tradeRepository).countByBuyerUuidAndPhaseInAndPaidAtIsNotNull(eq(memberId), eq(LIST_VISIBLE_PHASES));
         verify(tradeRepository).countBySellerUuidAndPhaseInAndPaidAtIsNotNull(eq(memberId), eq(LIST_VISIBLE_PHASES));
     }

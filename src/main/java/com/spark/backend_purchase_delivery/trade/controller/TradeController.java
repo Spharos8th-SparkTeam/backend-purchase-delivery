@@ -72,9 +72,11 @@ public class TradeController {
     }
 
     @Operation(summary = "마이페이지 구매 판매 건수 조회")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @GetMapping("/counts")
     public ResponseEntity<TradeCountResponse> getTradeCounts(
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getTradeCounts(memberId));

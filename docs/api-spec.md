@@ -9,7 +9,7 @@
 | 구매 신청 | POST | /api/v1 | /orders | Header: X-Member-UUID. body: productId, chatRoomId, buyerNickname, sellerNickname. 상품 상세와 채팅방을 조회해 상품·구매자·판매자를 대조한다. 닉네임은 요청 body 스냅샷으로 저장하며 회원 서비스를 조회하지 않는다. 거래와 발송 대상을 같이 저장한 뒤 거래 UUID로 채팅 메시지를 보낸다 |
 | 구매 내역 목록 조회 | GET | /api/v1 | /orders | Header: X-Member-UUID. 결제 완료 이후 phase만 |
 | 판매 내역 목록 조회 | GET | /api/v1 | /orders/sell | Header: X-Member-UUID. 결제 완료 이후 phase만 |
-| 마이페이지 구매 판매 건수 | GET | /api/v1 | /orders/counts | Header: X-Member-UUID. 목록과 동일 조건. purchaseCount, sellCount |
+| 마이페이지 구매 판매 건수 | GET | /api/v1 | /orders/counts | Header: X-Member-UUID. 목록과 동일 조건. purchaseCount, saleCount |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs 포함 |
 | 구매 수락 | POST | /api/v1 | /orders/{tradeId}/accept | 판매자만. body: addressId. REQUESTED일 때 AWAITING_PAYMENT. 판매자 발송지를 거래에 복사한다. 응답에 상품 금액, 수수료율, 수수료, 실수령액. 결제 상태는 PENDING. 커밋 후 PAYMENT_REQUEST |
 | 구매 거절 | POST | /api/v1 | /orders/{tradeId}/reject | 판매자만. REQUESTED일 때 CANCELED. 상품 상태는 바꾸지 않는다. 커밋 후 PURCHASE_REJECTED |

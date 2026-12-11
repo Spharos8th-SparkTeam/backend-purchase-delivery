@@ -14,6 +14,7 @@ import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
+import com.spark.backend_purchase_delivery.trade.dto.response.TradeCountResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
@@ -151,6 +152,19 @@ public class TradeService {
                 .stream()
                 .map(this::toSummary)
                 .toList();
+    }
+
+    public TradeCountResponse getTradeCounts(UUID memberId) {
+        return TradeCountResponse.builder()
+                .purchaseCount(tradeRepository.countByBuyerUuidAndPhaseInAndPaidAtIsNotNull(
+                        memberId,
+                        LIST_VISIBLE_PHASES
+                ))
+                .saleCount(tradeRepository.countBySellerUuidAndPhaseInAndPaidAtIsNotNull(
+                        memberId,
+                        LIST_VISIBLE_PHASES
+                ))
+                .build();
     }
 
     public TradeDetailResponse getTradeDetail(UUID tradeId, UUID memberId) {

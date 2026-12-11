@@ -3,6 +3,7 @@ package com.spark.backend_purchase_delivery.trade.service;
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -12,9 +13,12 @@ import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
 import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradePaymentBindRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradePaymentSucceededRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
+import com.spark.backend_purchase_delivery.trade.dto.response.TradePaymentApplyResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
@@ -35,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -81,6 +86,7 @@ public class TradeService {
     private final ProductClient productClient;
     private final UserClient userClient;
     private final ChatClient chatClient;
+    private final PaymentClient paymentClient;
     private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -289,6 +295,10 @@ public class TradeService {
         LocalDateTime now = LocalDateTime.now();
         TradePhase fromPhase = trade.getPhase();
         if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
+            // 잠금 상태에서 Session expire 후 CANCELED로 바꿔, 취소 직후 결제 완료 레이스를 막는다
+            if (fromPhase == TradePhase.AWAITING_PAYMENT && trade.getPaymentUuid() != null) {
+                paymentClient.cancelPayment(trade.getPaymentUuid(), trade.getBuyerUuid());
+            }
             trade.markCanceled(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
             return actionResponse(trade, "거래가 취소되었습니다");
@@ -299,6 +309,75 @@ public class TradeService {
             return actionResponse(trade, "취소 요청이 접수되었습니다");
         }
         throw new BusinessException(ErrorCode.TRADE_NOT_CANCELABLE);
+    }
+
+    @Transactional
+    public TradePaymentApplyResponse bindPayment(UUID tradeId, UUID memberId, TradePaymentBindRequest request) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!trade.isBuyer(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
+        trade.bindPayment(request.getPaymentUuid());
+        return TradePaymentApplyResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(trade.getPhase())
+                .applied(true)
+                .message("결제 요청이 거래에 연결되었습니다")
+                .build();
+    }
+
+    @Transactional
+    public TradePaymentApplyResponse applyPaymentSucceeded(
+            UUID tradeId,
+            UUID memberId,
+            TradePaymentSucceededRequest request
+    ) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!trade.isBuyer(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() == TradePhase.CANCELED) {
+            return TradePaymentApplyResponse.builder()
+                    .tradeId(trade.getTradeUuid())
+                    .phase(TradePhase.CANCELED)
+                    .applied(false)
+                    .message("거래가 이미 취소되어 결제 완료를 반영하지 않습니다")
+                    .build();
+        }
+        if (trade.getPhase() == TradePhase.PAID
+                && request.getPaymentUuid().equals(trade.getPaymentUuid())
+                && trade.getPaidAt() != null) {
+            return TradePaymentApplyResponse.builder()
+                    .tradeId(trade.getTradeUuid())
+                    .phase(TradePhase.PAID)
+                    .applied(true)
+                    .message("이미 결제 완료가 반영된 거래입니다")
+                    .build();
+        }
+        if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
+
+        LocalDateTime paidAt = LocalDateTime.ofInstant(request.getPaidAt(), ZoneOffset.UTC);
+        TradePhase fromPhase = trade.getPhase();
+        trade.markPaid(request.getPaymentUuid(), paidAt);
+        saveStatusLog(
+                fromPhase,
+                TradePhase.PAID,
+                memberId,
+                "결제 완료",
+                trade.getTradeUuid(),
+                paidAt
+        );
+        return TradePaymentApplyResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(TradePhase.PAID)
+                .applied(true)
+                .message("결제 완료가 거래에 반영되었습니다")
+                .build();
     }
 
     private Trade getTradeOrThrow(UUID tradeId) {

@@ -75,6 +75,7 @@ CREATE TABLE trade (
   canceled_by_uuid CHAR(36) NULL COMMENT '취소를 요청/실행한 회원 UUID',
   accept_due_at DATETIME(6) NULL COMMENT '판매자 수락 기한',
   accepted_at DATETIME(6) NULL COMMENT '판매자 수락 시각',
+  payment_uuid CHAR(36) NULL COMMENT '연결된 결제 UUID (Checkout 생성 시 바인딩, 결제 전 취소 expire용)',
   paid_at DATETIME(6) NULL COMMENT '결제 완료 시각',
   delivered_at DATETIME(6) NULL COMMENT '배송 완료 시각',
   confirm_due_at DATETIME(6) NULL COMMENT '구매 확정 기한 (보통 배송완료+N일)',

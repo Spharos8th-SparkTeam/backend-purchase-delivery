@@ -21,6 +21,7 @@ public enum ErrorCode {
     CHAT_ROOM_MISMATCH(409, 4905, "이 채팅방에서는 구매 신청할 수 없습니다"),
     PROFILE_NOT_AVAILABLE(403, 4301, "회원 프로필을 조회할 수 없습니다"),
     UPSTREAM_FAILED(502, 5200, "상품 또는 회원 정보를 조회하지 못했습니다"),
+    PAYMENT_UPSTREAM_FAILED(502, 5201, "결제 서비스 연동에 실패했습니다"),
     TRADE_NOT_FOUND(404, 4400, "거래를 찾을 수 없습니다"),
     SHIPMENT_NOT_FOUND(404, 4401, "배송 정보를 찾을 수 없습니다"),
     FEATURE_NOT_READY(501, 5100, "DB 연동 전 단계입니다. 곧 제공됩니다"),

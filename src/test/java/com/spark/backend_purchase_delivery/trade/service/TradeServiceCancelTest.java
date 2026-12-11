@@ -19,12 +19,16 @@ import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRe
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
 import org.springframework.context.ApplicationEventPublisher;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -34,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -71,6 +76,9 @@ class TradeServiceCancelTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
     @InjectMocks
     private TradeService tradeService;
 
@@ -79,9 +87,18 @@ class TradeServiceCancelTest {
     private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private final UUID otherId = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
+    @BeforeEach
+    void stubTransactionTemplate() {
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(new SimpleTransactionStatus());
+        });
+    }
+
     @Test
     void cancelsBeforePayment() throws Exception {
         Trade trade = trade(TradePhase.REQUESTED);
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
 
@@ -101,6 +118,7 @@ class TradeServiceCancelTest {
         UUID paymentUuid = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
         Trade trade = trade(TradePhase.AWAITING_PAYMENT);
         set(trade, "paymentUuid", paymentUuid);
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
 
@@ -115,22 +133,23 @@ class TradeServiceCancelTest {
         UUID paymentUuid = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
         Trade trade = trade(TradePhase.AWAITING_PAYMENT);
         set(trade, "paymentUuid", paymentUuid);
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
-        org.mockito.Mockito.doThrow(new BusinessException(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED))
+        doThrow(new BusinessException(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED))
                 .when(paymentClient).cancelPayment(paymentUuid, buyerId);
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED);
-        verify(tradeStatusLogRepository, never()).save(any());
+        verify(tradeRepository, never()).findByTradeUuidForUpdate(any());
         assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
     }
 
     @Test
     void requestsCancelAfterDelivery() throws Exception {
         Trade trade = trade(TradePhase.DELIVERED);
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
 
@@ -149,6 +168,7 @@ class TradeServiceCancelTest {
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
         for (TradePhase phase : new TradePhase[] {TradePhase.PAID, TradePhase.SHIPPING}) {
             Trade trade = trade(phase);
+            when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
             when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
             TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
@@ -161,7 +181,9 @@ class TradeServiceCancelTest {
     @Test
     void rejectsConfirmedCancel() throws Exception {
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.CONFIRMED)));
+        Trade trade = trade(TradePhase.CONFIRMED);
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
                 .isInstanceOf(BusinessException.class)
@@ -172,7 +194,7 @@ class TradeServiceCancelTest {
 
     @Test
     void rejectsNonParticipant() throws Exception {
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, otherId, request()))
                 .isInstanceOf(BusinessException.class)
@@ -184,7 +206,7 @@ class TradeServiceCancelTest {
 
     @Test
     void rejectsUnknownReason() throws Exception {
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
+        when(tradeRepository.findByTradeUuid(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
         when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))

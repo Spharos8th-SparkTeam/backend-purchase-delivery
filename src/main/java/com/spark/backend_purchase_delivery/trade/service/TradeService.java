@@ -34,12 +34,14 @@ import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogReposi
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -89,6 +91,7 @@ public class TradeService {
     private final PaymentClient paymentClient;
     private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     @Transactional
     public TradeActionResponse requestTrade(UUID buyerId, TradeRequest request) {
@@ -285,48 +288,90 @@ public class TradeService {
         return actionResponse(trade, "구매 신청을 거절했습니다");
     }
 
-    @Transactional
+    // 결제 HTTP는 TX/락 밖에서 호출한다. 미리보기 TX와 확정 TX를 분리한다.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TradeActionResponse cancelTrade(UUID tradeId, UUID memberId, TradeCancelRequest request) {
-        Trade trade = getTradeForUpdate(tradeId);
-        validateParticipant(trade, memberId);
-        CancelReason reason = cancelReasonRepository.findByReasonCode(request.getCancelReasonCode())
-                .orElseThrow(() -> new BusinessException(ErrorCode.CANCEL_REASON_NOT_FOUND));
+        CancelPreview preview = transactionTemplate.execute(status -> {
+            Trade trade = getTradeOrThrow(tradeId);
+            validateParticipant(trade, memberId);
+            CancelReason reason = cancelReasonRepository.findByReasonCode(request.getCancelReasonCode())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.CANCEL_REASON_NOT_FOUND));
+            return new CancelPreview(
+                    trade.getPhase(),
+                    trade.getPaymentUuid(),
+                    trade.getBuyerUuid(),
+                    reason.getReasonCode(),
+                    request.getCancelDetail()
+            );
+        });
 
-        LocalDateTime now = LocalDateTime.now();
-        TradePhase fromPhase = trade.getPhase();
-        if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
-            // 잠금 상태에서 Session expire 후 CANCELED로 바꿔, 취소 직후 결제 완료 레이스를 막는다
-            if (fromPhase == TradePhase.AWAITING_PAYMENT && trade.getPaymentUuid() != null) {
-                paymentClient.cancelPayment(trade.getPaymentUuid(), trade.getBuyerUuid());
+        if (preview.phase() == TradePhase.AWAITING_PAYMENT && preview.paymentUuid() != null) {
+            paymentClient.cancelPayment(preview.paymentUuid(), preview.buyerUuid());
+        }
+
+        return transactionTemplate.execute(status -> {
+            Trade trade = getTradeForUpdate(tradeId);
+            validateParticipant(trade, memberId);
+            LocalDateTime now = LocalDateTime.now();
+            TradePhase fromPhase = trade.getPhase();
+            if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
+                trade.markCanceled(memberId, preview.reasonCode(), preview.cancelDetail(), now);
+                saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
+                return actionResponse(trade, "거래가 취소되었습니다");
             }
-            trade.markCanceled(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
-            saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
-            return actionResponse(trade, "거래가 취소되었습니다");
-        }
-        if (ADMIN_CANCEL_PHASES.contains(fromPhase)) {
-            trade.markCancelRequested(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
-            saveStatusLog(fromPhase, TradePhase.CANCEL_REQUESTED, memberId, "취소 요청", trade.getTradeUuid(), now);
-            return actionResponse(trade, "취소 요청이 접수되었습니다");
-        }
-        throw new BusinessException(ErrorCode.TRADE_NOT_CANCELABLE);
+            if (ADMIN_CANCEL_PHASES.contains(fromPhase)) {
+                trade.markCancelRequested(memberId, preview.reasonCode(), preview.cancelDetail(), now);
+                saveStatusLog(fromPhase, TradePhase.CANCEL_REQUESTED, memberId, "취소 요청", trade.getTradeUuid(), now);
+                return actionResponse(trade, "취소 요청이 접수되었습니다");
+            }
+            throw new BusinessException(ErrorCode.TRADE_NOT_CANCELABLE);
+        });
     }
 
-    @Transactional
+    // 이전 Checkout이 있으면 TX 밖에서 expire한 뒤 새 paymentUuid를 연결한다.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TradePaymentApplyResponse bindPayment(UUID tradeId, UUID memberId, TradePaymentBindRequest request) {
-        Trade trade = getTradeForUpdate(tradeId);
-        if (!trade.isBuyer(memberId)) {
-            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        UUID newPaymentUuid = request.getPaymentUuid();
+        BindPreview preview = transactionTemplate.execute(status -> {
+            Trade trade = getTradeForUpdate(tradeId);
+            if (!trade.isBuyer(memberId)) {
+                throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+            }
+            if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+                throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+            }
+            return new BindPreview(trade.getPaymentUuid(), trade.getBuyerUuid());
+        });
+
+        if (newPaymentUuid.equals(preview.paymentUuid())) {
+            return TradePaymentApplyResponse.builder()
+                    .tradeId(tradeId)
+                    .phase(TradePhase.AWAITING_PAYMENT)
+                    .applied(true)
+                    .message("결제 요청이 거래에 연결되었습니다")
+                    .build();
         }
-        if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
-            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+
+        if (preview.paymentUuid() != null) {
+            paymentClient.cancelPayment(preview.paymentUuid(), preview.buyerUuid());
         }
-        trade.bindPayment(request.getPaymentUuid());
-        return TradePaymentApplyResponse.builder()
-                .tradeId(trade.getTradeUuid())
-                .phase(trade.getPhase())
-                .applied(true)
-                .message("결제 요청이 거래에 연결되었습니다")
-                .build();
+
+        return transactionTemplate.execute(status -> {
+            Trade trade = getTradeForUpdate(tradeId);
+            if (!trade.isBuyer(memberId)) {
+                throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+            }
+            if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+                throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+            }
+            trade.bindPayment(newPaymentUuid);
+            return TradePaymentApplyResponse.builder()
+                    .tradeId(trade.getTradeUuid())
+                    .phase(trade.getPhase())
+                    .applied(true)
+                    .message("결제 요청이 거래에 연결되었습니다")
+                    .build();
+        });
     }
 
     @Transactional
@@ -360,8 +405,13 @@ public class TradeService {
         if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
             throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
         }
+        // cancel expire 대상과 승인 결제를 맞추려면 사전 bind가 필요하다
+        if (trade.getPaymentUuid() == null
+                || !request.getPaymentUuid().equals(trade.getPaymentUuid())) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
 
-        LocalDateTime paidAt = LocalDateTime.ofInstant(request.getPaidAt(), ZoneOffset.UTC);
+        LocalDateTime paidAt = LocalDateTime.ofInstant(request.getPaidAt(), ZoneId.systemDefault());
         TradePhase fromPhase = trade.getPhase();
         trade.markPaid(request.getPaymentUuid(), paidAt);
         saveStatusLog(
@@ -378,6 +428,18 @@ public class TradeService {
                 .applied(true)
                 .message("결제 완료가 거래에 반영되었습니다")
                 .build();
+    }
+
+    private record CancelPreview(
+            TradePhase phase,
+            UUID paymentUuid,
+            UUID buyerUuid,
+            String reasonCode,
+            String cancelDetail
+    ) {
+    }
+
+    private record BindPreview(UUID paymentUuid, UUID buyerUuid) {
     }
 
     private Trade getTradeOrThrow(UUID tradeId) {

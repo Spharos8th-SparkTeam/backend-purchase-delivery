@@ -4,16 +4,15 @@ import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
 import java.util.Base64;
@@ -26,9 +25,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// cancelTrade가 NOT_SUPPORTED로 별도 TX를 쓰므로, 테스트 클래스 @Transactional(미커밋)과 같이 쓰면 404가 난다.
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 class TradeActionIntegrationTest {
 
     private static final String BUYER_ID = "11111111-1111-1111-1111-111111111111";
@@ -48,11 +47,9 @@ class TradeActionIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Autowired
-    private EntityManager entityManager;
-
     @BeforeEach
     void setUp() {
+        cleanup();
         jdbcTemplate.update(
                 "INSERT INTO cancel_reason (reason_code, label, sort_order) VALUES (?, ?, ?)",
                 "CHANGED_MIND", "단순 변심", 10
@@ -61,6 +58,14 @@ class TradeActionIntegrationTest {
         insertTrade(REQUESTED_TRADE_ID, "REQUESTED", "PENDING");
         insertTrade(PAID_TRADE_ID, "PAID", "PAID");
         insertTrade(DELIVERED_CANCEL_TRADE_ID, "DELIVERED", "PAID");
+    }
+
+    @AfterEach
+    void cleanup() {
+        jdbcTemplate.update("DELETE FROM trade_status_log");
+        jdbcTemplate.update("DELETE FROM trade_message_outbox");
+        jdbcTemplate.update("DELETE FROM trade");
+        jdbcTemplate.update("DELETE FROM cancel_reason");
     }
 
     @Test
@@ -158,7 +163,6 @@ class TradeActionIntegrationTest {
                 .andExpect(jsonPath("$.feeAmount").value(9.60))
                 .andExpect(jsonPath("$.netAmount").value(86.40));
 
-        entityManager.flush();
         String recipient = jdbcTemplate.queryForObject(
                 "SELECT seller_recipient_name FROM trade WHERE trade_uuid = ?",
                 String.class,

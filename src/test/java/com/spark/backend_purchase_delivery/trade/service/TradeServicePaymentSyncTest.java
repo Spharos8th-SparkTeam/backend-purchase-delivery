@@ -18,6 +18,7 @@ import com.spark.backend_purchase_delivery.trade.repository.CancelReasonReposito
 import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,16 +26,23 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +79,9 @@ class TradeServicePaymentSyncTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
     @InjectMocks
     private TradeService tradeService;
 
@@ -78,6 +89,14 @@ class TradeServicePaymentSyncTest {
     private final UUID buyerId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private final UUID paymentUuid = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
+
+    @BeforeEach
+    void stubTransactionTemplate() {
+        lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(new SimpleTransactionStatus());
+        });
+    }
 
     @Test
     void bindsPaymentOnAwaitingPayment() throws Exception {
@@ -92,16 +111,35 @@ class TradeServicePaymentSyncTest {
         assertThat(response.isApplied()).isTrue();
         assertThat(response.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
         assertThat(trade.getPaymentUuid()).isEqualTo(paymentUuid);
+        verify(paymentClient, never()).cancelPayment(any(), any());
+    }
+
+    @Test
+    void expiresPreviousPaymentWhenRebinding() throws Exception {
+        UUID previousPaymentUuid = UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", previousPaymentUuid);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(paymentUuid);
+
+        tradeService.bindPayment(tradeId, buyerId, request);
+
+        verify(paymentClient).cancelPayment(previousPaymentUuid, buyerId);
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentUuid);
     }
 
     @Test
     void marksPaidOnPaymentSucceeded() throws Exception {
         Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentUuid);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
+        Instant paidInstant = Instant.parse("2026-03-11T03:00:00Z");
         TradePaymentSucceededRequest request = new TradePaymentSucceededRequest();
         request.setPaymentUuid(paymentUuid);
-        request.setPaidAt(Instant.parse("2026-03-11T03:00:00Z"));
+        request.setPaidAt(paidInstant);
 
         TradePaymentApplyResponse response = tradeService.applyPaymentSucceeded(tradeId, buyerId, request);
 
@@ -110,7 +148,7 @@ class TradeServicePaymentSyncTest {
         assertThat(trade.getPhase()).isEqualTo(TradePhase.PAID);
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PAID);
         assertThat(trade.getPaymentUuid()).isEqualTo(paymentUuid);
-        assertThat(trade.getPaidAt()).isEqualTo(LocalDateTime.of(2026, 3, 11, 3, 0));
+        assertThat(trade.getPaidAt()).isEqualTo(LocalDateTime.ofInstant(paidInstant, ZoneId.systemDefault()));
         ArgumentCaptor<TradeStatusLog> captor = ArgumentCaptor.forClass(TradeStatusLog.class);
         verify(tradeStatusLogRepository).save(captor.capture());
         assertThat(captor.getValue().getToPhase()).isEqualTo(TradePhase.PAID);
@@ -135,6 +173,37 @@ class TradeServicePaymentSyncTest {
     }
 
     @Test
+    void rejectsSucceededWithoutBoundPayment() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        TradePaymentSucceededRequest request = new TradePaymentSucceededRequest();
+        request.setPaymentUuid(paymentUuid);
+        request.setPaidAt(Instant.parse("2026-03-11T03:00:00Z"));
+
+        assertThatThrownBy(() -> tradeService.applyPaymentSucceeded(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+    }
+
+    @Test
+    void rejectsSucceededWhenPaymentUuidMismatches() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        TradePaymentSucceededRequest request = new TradePaymentSucceededRequest();
+        request.setPaymentUuid(paymentUuid);
+        request.setPaidAt(Instant.parse("2026-03-11T03:00:00Z"));
+
+        assertThatThrownBy(() -> tradeService.applyPaymentSucceeded(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+    }
+
+    @Test
     void rejectsBindWhenNotAwaitingPayment() throws Exception {
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.REQUESTED)));
 
@@ -149,7 +218,9 @@ class TradeServicePaymentSyncTest {
 
     @Test
     void rejectsSucceededWhenSellerCalls() throws Exception {
-        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade(TradePhase.AWAITING_PAYMENT)));
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentUuid);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
         TradePaymentSucceededRequest request = new TradePaymentSucceededRequest();
         request.setPaymentUuid(paymentUuid);

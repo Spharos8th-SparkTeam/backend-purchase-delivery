@@ -71,7 +71,7 @@ backend-purchase-delivery
 | `USER_BASE_URL` | 회원 서비스. 기본 `http://user-service` |
 | `CHAT_BASE_URL` | 채팅 서비스. 기본 `http://backend-chat` |
 | `PAYMENT_BASE_URL` | 결제 서비스. 기본 `http://backend-payment` |
-| `SERVICE_API_TOKEN` | 회원 내부 스냅샷 조회·결제 결과 내부 API(`X-Service-Token`)용 서비스 토큰 |
+| `SERVICE_API_TOKEN` | 회원 내부 스냅샷 조회용 서비스 토큰 |
 | `SERVER_PORT` | 서버 포트. 기본 `0`(동적 할당). 로컬에서 고정하려면 예: `8080` |
 
 ### 실행

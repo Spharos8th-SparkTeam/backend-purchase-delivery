@@ -6,7 +6,6 @@ import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
 import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
@@ -69,9 +68,6 @@ class TradeServiceRequestTest {
 
     @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;
-
-    @Mock
-    private TransactionTemplate transactionTemplate;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;

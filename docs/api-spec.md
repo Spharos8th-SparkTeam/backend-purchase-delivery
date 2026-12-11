@@ -15,8 +15,8 @@
 | 구매 확정 | POST | /api/v1 | /orders/{tradeId}/confirm | 구매자만. PAID, SHIPPING, DELIVERED일 때 CONFIRMED. 배송 완료 전이면 수령 확인으로 배송 완료 처리 |
 | 취소 사유 목록 조회 | GET | /api/v1 | /cancel-reasons | Header: X-Member-UUID. sort_order 오름차순. 없으면 [] |
 | 거래 취소 | POST | /api/v1 | /orders/{tradeId}/cancel | 당사자만. body: cancelReasonCode, cancelDetail |
-| 결제 요청 바인딩 | POST | /api/v1 | /internal/orders/{tradeId}/payment-bound | 결제 서비스→구매. Header: X-Member-UUID, X-Internal-Token, X-Service-Token. body: paymentUuid. AWAITING_PAYMENT일 때 paymentUuid 저장 |
-| 결제 성공 반영 | POST | /api/v1 | /internal/orders/{tradeId}/payment-succeeded | 결제 서비스→구매. Header: X-Member-UUID, X-Internal-Token, X-Service-Token. body: paymentUuid, paidAt. 사전 bind된 paymentUuid와 일치할 때만 AWAITING_PAYMENT→PAID. 이미 CANCELED면 applied=false |
+| 결제 요청 바인딩 | POST | /api/v1 | /internal/orders/{tradeId}/payment-bound | 결제 서비스→구매. 구매자만. body: paymentUuid. AWAITING_PAYMENT일 때 paymentUuid 저장 |
+| 결제 성공 반영 | POST | /api/v1 | /internal/orders/{tradeId}/payment-succeeded | 결제 서비스→구매. 구매자만. body: paymentUuid, paidAt. AWAITING_PAYMENT→PAID. 이미 CANCELED면 applied=false |
 | 운송장 등록 | POST | /api/v1 | /orders/{tradeId}/shipments | 판매자만. PAID일 때. body: courierName, trackingNumber. 단계는 SHIPPING |
 | 배송 조회 | GET | /api/v1 | /orders/{tradeId}/shipments | 거래 당사자만. checkpoints 포함 |
 
@@ -30,8 +30,8 @@
 - 구매 거절: 판매자만. `REQUESTED`가 아니면 `TRADE_NOT_REJECTABLE(409, 4906)`. 성공 시 `CANCELED`, 결제 상태 `CANCELED`, 상태 이력 `구매 거절`. 상품 상태는 바꾸지 않는다
 - 구매 확정: 구매자만. `PAID` / `SHIPPING` / `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. 배송 완료 전 확정은 `delivered_at`을 확정 시각으로 채운 뒤 `CONFIRMED`. 성공 시 `confirmed_at`, 상태 이력 `구매 확정`
 - 취소 사유: `reasonCode`, `label`, `sortOrder`. 내부 id는 반환하지 않는다
-- 거래 취소: 당사자만. 결제 전(`REQUESTED` / `AWAITING_PAYMENT`)은 `CANCELED`. `AWAITING_PAYMENT`이고 `paymentUuid`가 있으면 DB 락 밖에서 결제 취소 API(`POST /api/v1/payments/{paymentUuid}/cancel`)로 Checkout Session을 expire한 뒤 거래를 `CANCELED`로 확정한다. 결제가 이미 승인되면 `TRADE_PAYMENT_ALREADY_COMPLETED(409, 4908)`. 결제 연동 실패는 `PAYMENT_UPSTREAM_FAILED(502, 5201)`. 결제 후(`PAID` / `SHIPPING` / `DELIVERED`)는 관리자 처리 전 `CANCEL_REQUESTED`. `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유는 기준정보의 `reasonCode`로 저장. 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
-- 결제 요청 바인딩: `X-Service-Token` + 구매자 토큰. `AWAITING_PAYMENT`가 아니면 `TRADE_NOT_PAYABLE(409, 4907)`. 다른 `paymentUuid`로 재바인딩하면 이전 결제를 먼저 취소한다. Checkout 생성 직후 결제 서비스가 호출한다
-- 결제 성공 반영: `X-Service-Token` + 구매자 토큰. 거래에 바인딩된 `paymentUuid`와 body가 일치할 때만 `AWAITING_PAYMENT` → `PAID` (`paidAt`, `paymentStatus=PAID`, 상태 이력 `결제 완료`). bind 전이거나 UUID 불일치면 `TRADE_NOT_PAYABLE(409, 4907)`. 거래가 이미 `CANCELED`면 HTTP 200 + `applied=false`. 동일 `paymentUuid`로 이미 `PAID`면 멱등 성공
+- 거래 취소: 당사자만. 결제 전(`REQUESTED` / `AWAITING_PAYMENT`)은 `CANCELED`. `AWAITING_PAYMENT`이고 `paymentUuid`가 있으면 거래 취소 전에 결제 취소 API(`POST /api/v1/payments/{paymentUuid}/cancel`)로 Checkout Session을 expire한다. 결제가 이미 승인되면 `TRADE_PAYMENT_ALREADY_COMPLETED(409, 4908)`. 결제 후(`PAID` / `SHIPPING` / `DELIVERED`)는 관리자 처리 전 `CANCEL_REQUESTED`. `CONFIRMED`는 `TRADE_NOT_CANCELABLE(409, 4901)`. 사유는 기준정보의 `reasonCode`로 저장. 없으면 `CANCEL_REASON_NOT_FOUND(400, 4003)`
+- 결제 요청 바인딩: 구매자만. `AWAITING_PAYMENT`가 아니면 `TRADE_NOT_PAYABLE(409, 4907)`. Checkout 생성 직후 결제 서비스가 호출한다
+- 결제 성공 반영: 구매자만. `AWAITING_PAYMENT` → `PAID` (`paidAt`, `paymentStatus=PAID`, 상태 이력 `결제 완료`). 거래가 이미 `CANCELED`면 HTTP 200 + `applied=false`로 PAID를 올리지 않는다. 동일 `paymentUuid`로 이미 `PAID`면 멱등 성공. 그 외 단계는 `TRADE_NOT_PAYABLE(409, 4907)`
 - 운송장 등록: 판매자만. `PAID`가 아니면 `TRADE_NOT_SHIPPABLE(409, 4903)`. 택배사 이름과 운송장 번호는 판매자가 입력한 텍스트다. 등록 후 단계는 `SHIPPING`
 - 구매 확정과 배송 완료 후 취소는 같은 거래를 잠근 뒤 단계를 검사한다. 동시에 들어오면 하나만 성공하고 나머지는 `409`

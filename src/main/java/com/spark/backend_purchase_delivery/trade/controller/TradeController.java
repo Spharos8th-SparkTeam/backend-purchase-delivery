@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.controller;
 
 import com.spark.backend_purchase_delivery.common.auth.LoginMember;
+import com.spark.backend_purchase_delivery.common.config.SwaggerConfig;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
@@ -10,6 +11,8 @@ import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailRespons
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.service.TradeService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,9 +38,11 @@ public class TradeController {
     private final LoginMember loginMember;
 
     @Operation(summary = "구매 신청")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping
     public ResponseEntity<TradeActionResponse> requestTrade(
-            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId,
             @Valid @RequestBody TradeRequest request
     ) {
         loginMember.requireMatching(memberId);
@@ -45,18 +50,22 @@ public class TradeController {
     }
 
     @Operation(summary = "구매 내역 목록 조회")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @GetMapping
     public ResponseEntity<List<TradeSummaryResponse>> getPurchaseTrades(
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getPurchaseTrades(memberId));
     }
 
     @Operation(summary = "판매 내역 목록 조회")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @GetMapping("/sell")
     public ResponseEntity<List<TradeSummaryResponse>> getSellTrades(
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getSellTrades(memberId));
@@ -72,20 +81,24 @@ public class TradeController {
     }
 
     @Operation(summary = "거래 상세 조회")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @GetMapping("/{tradeId}")
     public ResponseEntity<TradeDetailResponse> getTradeDetail(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.getTradeDetail(tradeId, memberId));
     }
 
     @Operation(summary = "구매 수락")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/accept")
     public ResponseEntity<TradeActionResponse> acceptTrade(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId,
             @Valid @RequestBody TradeAcceptRequest request
     ) {
         loginMember.requireMatching(memberId);
@@ -93,30 +106,36 @@ public class TradeController {
     }
 
     @Operation(summary = "구매 거절")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/reject")
     public ResponseEntity<TradeActionResponse> rejectTrade(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.rejectTrade(tradeId, memberId));
     }
 
     @Operation(summary = "구매 확정")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/confirm")
     public ResponseEntity<TradeActionResponse> confirmTrade(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.confirmTrade(tradeId, memberId));
     }
 
     @Operation(summary = "거래 취소 요청")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/cancel")
     public ResponseEntity<TradeActionResponse> cancelTrade(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId,
             @Valid @RequestBody TradeCancelRequest request
     ) {
         loginMember.requireMatching(memberId);

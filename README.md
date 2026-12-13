@@ -68,7 +68,7 @@ backend-purchase-delivery
 | `DB_PASSWORD` | DB 비밀번호 |
 | `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE` | Eureka 주소. 없으면 `http://localhost:8761/eureka/` |
 | `SERVER_PORT` | 서버 포트. 기본 `0`(동적 할당). 로컬에서 고정하려면 예: `8080` |
-| `KAFKA_BOOTSTRAP_SERVERS` | Kafka Broker 주소. 결제 이벤트 소비에 사용 |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka Broker 주소. 없으면 기동 실패. Prod는 Secret `PROD_KAFKA_BOOTSTRAP_SERVERS`, Dev는 `DEV_KAFKA_BOOTSTRAP_SERVERS` |
 | `PAYMENT_BASE_URL` | 결제 서비스 Base URL (Eureka 서비스명 또는 URL) |
 | `PRODUCT_BASE_URL` | 상품 서비스 Base URL |
 | `USER_BASE_URL` | 회원 서비스 Base URL |

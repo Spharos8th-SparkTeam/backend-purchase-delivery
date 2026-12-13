@@ -70,8 +70,13 @@ public class TradePaymentEventService {
             return;
         }
         if (trade.getPhase() == TradePhase.CANCELED) {
-            log.info("취소된 거래라 결제 성공 미반영. eventId={}, tradeUuid={}",
-                    message.getEventId(), data.getTradeUuid());
+            // 멱등 기록만 하고 PAID로 올리지 않음. 자동 환불/관리자 알림은 후속 정책.
+            log.warn(
+                    "취소된 거래에 결제 성공 이벤트 수신. 자동 환불 미구현. eventId={}, tradeUuid={}, paymentUuid={}",
+                    message.getEventId(),
+                    data.getTradeUuid(),
+                    data.getPaymentUuid()
+            );
             return;
         }
         if (trade.getPhase() == TradePhase.PAID

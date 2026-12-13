@@ -215,6 +215,10 @@ public class Trade extends BaseEntity {
         this.sellerPostcode = postcode;
     }
 
+    public void bindPayment(UUID paymentUuid) {
+        this.paymentUuid = paymentUuid;
+    }
+
     public void markPaid(UUID paymentUuid, LocalDateTime paidAt) {
         this.phase = TradePhase.PAID;
         this.paymentStatus = TradePaymentStatus.PAID;

@@ -13,10 +13,13 @@ import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
 import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradePaymentBindRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeCountResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeDetailResponse;
+import com.spark.backend_purchase_delivery.trade.dto.response.TradePaymentApplyResponse;
+import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeStatusLogResponse;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeSummaryResponse;
 import com.spark.backend_purchase_delivery.trade.entity.CancelReason;
@@ -191,6 +194,9 @@ public class TradeService {
         if (!CONFIRMABLE_PHASES.contains(trade.getPhase())) {
             throw new BusinessException(ErrorCode.TRADE_NOT_CONFIRMABLE);
         }
+        if (trade.getPaymentStatus() == TradePaymentStatus.REFUNDED) {
+            throw new BusinessException(ErrorCode.TRADE_PAYMENT_REFUNDED);
+        }
 
         LocalDateTime confirmedAt = LocalDateTime.now();
         TradePhase fromPhase = trade.getPhase();
@@ -319,6 +325,24 @@ public class TradeService {
             return actionResponse(trade, "취소 요청이 접수되었습니다");
         }
         throw new BusinessException(ErrorCode.TRADE_NOT_CANCELABLE);
+    }
+
+    @Transactional
+    public TradePaymentApplyResponse bindPayment(UUID tradeId, UUID memberId, TradePaymentBindRequest request) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!trade.isBuyer(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
+        trade.bindPayment(request.getPaymentUuid());
+        return TradePaymentApplyResponse.builder()
+                .tradeId(trade.getTradeUuid())
+                .phase(trade.getPhase())
+                .applied(true)
+                .message("결제 요청이 거래에 연결되었습니다")
+                .build();
     }
 
     private Trade getTradeOrThrow(UUID tradeId) {

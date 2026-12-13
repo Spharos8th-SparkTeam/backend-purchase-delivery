@@ -10,8 +10,11 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import javax.crypto.SecretKey;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Date;
 import java.util.UUID;
 
 @Component
@@ -20,6 +23,7 @@ public class LoginMember {
 	public static final String MEMBER_UUID_HEADER = "X-Member-UUID";
 	public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 	private static final String LOCAL_INTERNAL_SECRET = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=";
+	private static final long INTERNAL_TOKEN_TTL_MINUTES = 1L;
 
 	private final SecretKey internalKey;
 
@@ -35,8 +39,11 @@ public class LoginMember {
 	}
 
 	public String issueInternalToken(UUID memberId) {
+		Instant now = Instant.now();
 		return Jwts.builder()
 				.subject(memberId.toString())
+				.issuedAt(Date.from(now))
+				.expiration(Date.from(now.plus(INTERNAL_TOKEN_TTL_MINUTES, ChronoUnit.MINUTES)))
 				.signWith(internalKey)
 				.compact();
 	}

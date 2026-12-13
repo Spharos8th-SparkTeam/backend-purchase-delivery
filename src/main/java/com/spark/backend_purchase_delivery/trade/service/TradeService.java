@@ -311,7 +311,8 @@ public class TradeService {
         LocalDateTime now = LocalDateTime.now();
         TradePhase fromPhase = trade.getPhase();
         if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
-            // 잠금 상태에서 Session expire 후 CANCELED로 바꿔, 취소 직후 결제 완료 레이스를 막는다
+            // paymentUuid가 있으면 Checkout이 열린 상태. expire 성공 후에만 CANCELED로 확정한다.
+            // null이면 Checkout 전(payment-bound 전)으로 보고 거래만 취소한다.
             if (fromPhase == TradePhase.AWAITING_PAYMENT && trade.getPaymentUuid() != null) {
                 paymentClient.cancelPayment(trade.getPaymentUuid(), trade.getBuyerUuid());
             }
@@ -336,7 +337,19 @@ public class TradeService {
         if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
             throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
         }
-        trade.bindPayment(request.getPaymentUuid());
+        UUID paymentUuid = request.getPaymentUuid();
+        if (trade.getPaymentUuid() != null && trade.getPaymentUuid().equals(paymentUuid)) {
+            return TradePaymentApplyResponse.builder()
+                    .tradeId(trade.getTradeUuid())
+                    .phase(trade.getPhase())
+                    .applied(true)
+                    .message("이미 연결된 결제 요청입니다")
+                    .build();
+        }
+        if (trade.getPaymentUuid() != null) {
+            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
+        trade.bindPayment(paymentUuid);
         return TradePaymentApplyResponse.builder()
                 .tradeId(trade.getTradeUuid())
                 .phase(trade.getPhase())

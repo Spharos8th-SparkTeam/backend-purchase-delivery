@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -90,16 +91,28 @@ class TradePaymentEventServiceTest {
     }
 
     @Test
-    void skipsAmountMismatch() throws Exception {
+    void doesNotMarkProcessedOnAmountMismatch() throws Exception {
         Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
         when(processedEventRepository.existsById(eventId)).thenReturn(false);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
-        tradePaymentEventService.handle(succeededMessage(new BigDecimal("30.00")));
+        assertThatThrownBy(() -> tradePaymentEventService.handle(succeededMessage(new BigDecimal("30.00"))))
+                .isInstanceOf(IllegalStateException.class);
 
         assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
         verify(tradeStatusLogRepository, never()).save(any());
-        verify(processedEventRepository).save(any(ProcessedEvent.class));
+        verify(processedEventRepository, never()).save(any());
+    }
+
+    @Test
+    void doesNotMarkProcessedWhenTradeMissing() {
+        when(processedEventRepository.existsById(eventId)).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> tradePaymentEventService.handle(succeededMessage(new BigDecimal("25.00"))))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(processedEventRepository, never()).save(any());
     }
 
     @Test

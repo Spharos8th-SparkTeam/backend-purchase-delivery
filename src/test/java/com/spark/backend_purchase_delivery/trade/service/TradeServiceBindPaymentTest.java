@@ -92,6 +92,35 @@ class TradeServiceBindPaymentTest {
                 .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
     }
 
+    @Test
+    void allowsIdempotentBindWithSamePaymentUuid() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(paymentId);
+
+        TradePaymentApplyResponse response = tradeService.bindPayment(tradeId, buyerId, request);
+
+        assertThat(response.isApplied()).isTrue();
+        assertThat(response.getMessage()).isEqualTo("이미 연결된 결제 요청입니다");
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
+    }
+
+    @Test
+    void rejectsBindWithDifferentPaymentUuid() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc"));
+
+        assertThatThrownBy(() -> tradeService.bindPayment(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+    }
+
     private Trade trade(TradePhase phase) throws Exception {
         Constructor<Trade> constructor = Trade.class.getDeclaredConstructor();
         constructor.setAccessible(true);

@@ -64,6 +64,24 @@ class LoginMemberTest {
 				.isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
 	}
 
+	@Test
+	void issueInternalTokenIncludesExpiration() {
+		LoginMember loginMember = new LoginMember(new MockEnvironment());
+		String issued = loginMember.issueInternalToken(MEMBER_ID);
+
+		var claims = Jwts.parser()
+				.verifyWith(Keys.hmacShaKeyFor(Base64.getDecoder().decode(
+						"ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=")))
+				.build()
+				.parseSignedClaims(issued)
+				.getPayload();
+
+		assertThat(claims.getSubject()).isEqualTo(MEMBER_ID.toString());
+		assertThat(claims.getExpiration()).isNotNull();
+		assertThat(claims.getExpiration().toInstant()).isAfter(Instant.now());
+		assertThat(claims.getIssuedAt()).isNotNull();
+	}
+
 	private static void bind(String internalToken) {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addHeader(LoginMember.INTERNAL_TOKEN_HEADER, internalToken);

@@ -38,51 +38,55 @@ public class TradePaymentEventService {
             log.error("결제 이벤트 필수 필드 누락. eventId={}, eventType={}",
                     message == null ? null : message.getEventId(),
                     message == null ? null : message.getEventType());
-            return;
+            throw new IllegalStateException("결제 이벤트 필수 필드 누락");
         }
         if (processedEventRepository.existsById(message.getEventId())) {
             return;
         }
 
         String eventType = message.getEventType();
+        boolean completed;
         if (EVENT_PAYMENT_SUCCEEDED.equals(eventType)) {
-            applySucceeded(message);
+            completed = applySucceeded(message);
         } else if (EVENT_PAYMENT_REFUNDED.equals(eventType)) {
-            applyRefunded(message);
+            completed = applyRefunded(message);
         } else {
             log.warn("지원하지 않는 결제 이벤트 타입. eventId={}, eventType={}",
                     message.getEventId(), eventType);
+            completed = true;
         }
-        markProcessed(message.getEventId(), eventType);
+        if (completed) {
+            markProcessed(message.getEventId(), eventType);
+        }
     }
 
-    private void applySucceeded(PaymentEventMessage message) {
+    // true: 반영 또는 의도적 skip → processed 기록. false면 호출부가 예외로 재처리.
+    private boolean applySucceeded(PaymentEventMessage message) {
         PaymentEventData data = message.getData();
         if (data == null || data.getTradeUuid() == null || data.getPaymentUuid() == null) {
             log.error("PAYMENT_SUCCEEDED data 누락. eventId={}", message.getEventId());
-            return;
+            throw new IllegalStateException("PAYMENT_SUCCEEDED data 누락. eventId=" + message.getEventId());
         }
 
         Trade trade = tradeRepository.findByTradeUuidForUpdate(data.getTradeUuid()).orElse(null);
         if (trade == null) {
             log.error("결제 성공 대상 거래 없음. eventId={}, tradeUuid={}",
                     message.getEventId(), data.getTradeUuid());
-            return;
+            throw new IllegalStateException("결제 성공 대상 거래 없음. tradeUuid=" + data.getTradeUuid());
         }
         if (trade.getPhase() == TradePhase.CANCELED) {
-            // 멱등 기록만 하고 PAID로 올리지 않음. 자동 환불/관리자 알림은 후속 정책.
             log.warn(
                     "취소된 거래에 결제 성공 이벤트 수신. 자동 환불 미구현. eventId={}, tradeUuid={}, paymentUuid={}",
                     message.getEventId(),
                     data.getTradeUuid(),
                     data.getPaymentUuid()
             );
-            return;
+            return true;
         }
         if (trade.getPhase() == TradePhase.PAID
                 && data.getPaymentUuid().equals(trade.getPaymentUuid())
                 && trade.getPaidAt() != null) {
-            return;
+            return true;
         }
         if (!amountMatches(trade, data.getAmount())) {
             log.error(
@@ -92,7 +96,7 @@ public class TradePaymentEventService {
                     expectedAmount(trade),
                     data.getAmount()
             );
-            return;
+            throw new IllegalStateException("결제 금액 불일치. tradeUuid=" + data.getTradeUuid());
         }
         if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
             log.warn(
@@ -101,7 +105,7 @@ public class TradePaymentEventService {
                     data.getTradeUuid(),
                     trade.getPhase()
             );
-            return;
+            return true;
         }
 
         LocalDateTime paidAt = parseInstant(data.getApprovedAt(), message.getOccurredAt());
@@ -116,23 +120,25 @@ public class TradePaymentEventService {
                 paidAt
         ));
         log.info("결제 성공 반영. tradeUuid={}, paymentUuid={}", trade.getTradeUuid(), data.getPaymentUuid());
+        return true;
     }
 
-    private void applyRefunded(PaymentEventMessage message) {
+    private boolean applyRefunded(PaymentEventMessage message) {
         PaymentEventData data = message.getData();
         if (data == null || data.getTradeUuid() == null || data.getPaymentUuid() == null) {
             log.error("PAYMENT_REFUNDED data 누락. eventId={}", message.getEventId());
-            return;
+            throw new IllegalStateException("PAYMENT_REFUNDED data 누락. eventId=" + message.getEventId());
         }
 
         Trade trade = tradeRepository.findByTradeUuidForUpdate(data.getTradeUuid()).orElse(null);
         if (trade == null) {
             log.error("환불 대상 거래 없음. eventId={}, tradeUuid={}",
                     message.getEventId(), data.getTradeUuid());
-            return;
+            throw new IllegalStateException("환불 대상 거래 없음. tradeUuid=" + data.getTradeUuid());
         }
         trade.markRefunded(data.getPaymentUuid());
         log.info("환불 상태 반영. tradeUuid={}, paymentUuid={}", trade.getTradeUuid(), data.getPaymentUuid());
+        return true;
     }
 
     private void markProcessed(UUID eventId, String eventType) {

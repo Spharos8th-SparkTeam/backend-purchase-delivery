@@ -347,7 +347,13 @@ public class TradeService {
                     .build();
         }
         if (trade.getPaymentUuid() != null) {
-            throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+            UUID previousPaymentUuid = request.getPreviousPaymentUuid();
+            if (previousPaymentUuid == null || !previousPaymentUuid.equals(trade.getPaymentUuid())) {
+                throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+            }
+            if (!isPaymentRebindable(trade, memberId)) {
+                throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+            }
         }
         trade.bindPayment(paymentUuid);
         return TradePaymentApplyResponse.builder()
@@ -356,6 +362,14 @@ public class TradeService {
                 .applied(true)
                 .message("결제 요청이 거래에 연결되었습니다")
                 .build();
+    }
+
+    private boolean isPaymentRebindable(Trade trade, UUID buyerId) {
+        if (trade.getPaymentStatus() == TradePaymentStatus.FAILED
+                || trade.getPaymentStatus() == TradePaymentStatus.CANCELED) {
+            return true;
+        }
+        return paymentClient.isRebindable(trade.getPaymentUuid(), buyerId);
     }
 
     private Trade getTradeOrThrow(UUID tradeId) {

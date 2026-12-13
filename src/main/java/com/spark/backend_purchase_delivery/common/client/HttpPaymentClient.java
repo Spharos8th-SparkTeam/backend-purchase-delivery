@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -21,6 +22,7 @@ public class HttpPaymentClient implements PaymentClient {
     // 결제 서비스: 이미 완료/환불/실패 등으로 취소 불가 (INVALID_PAYMENT_STATE)
     private static final int PAYMENT_INVALID_STATE_CODE = 4900;
     private static final Set<Integer> PAYMENT_ALREADY_COMPLETED_CODES = Set.of(PAYMENT_INVALID_STATE_CODE);
+    private static final Set<String> REBINDABLE_STATUSES = Set.of("FAILED", "CANCELED", "CANCELLED", "EXPIRED");
 
     private final RestClient restClient;
     private final LoginMember loginMember;
@@ -57,6 +59,48 @@ public class HttpPaymentClient implements PaymentClient {
                     throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
                 })
                 .toBodilessEntity();
+    }
+
+    @Override
+    public boolean isRebindable(UUID paymentUuid, UUID buyerId) {
+        try {
+            String body = restClient.get()
+                    .uri("/api/v1/payments/{paymentUuid}", paymentUuid)
+                    .headers(headers -> {
+                        headers.set(LoginMember.MEMBER_UUID_HEADER, buyerId.toString());
+                        headers.set(LoginMember.INTERNAL_TOKEN_HEADER, loginMember.issueInternalToken(buyerId));
+                    })
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (request, response) -> {
+                        throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+                    })
+                    .body(String.class);
+            String status = readPaymentStatus(body);
+            return status != null && REBINDABLE_STATUSES.contains(status.toUpperCase(Locale.ROOT));
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        }
+    }
+
+    private String readPaymentStatus(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(body);
+            JsonNode status = root.get("status");
+            if (status == null || status.isNull()) {
+                JsonNode data = root.get("data");
+                if (data != null) {
+                    status = data.get("status");
+                }
+            }
+            return status != null && !status.isNull() ? status.asText() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private Integer readBusinessCode(InputStream body) {

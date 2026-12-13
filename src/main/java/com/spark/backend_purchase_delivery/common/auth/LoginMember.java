@@ -73,13 +73,18 @@ public class LoginMember {
 			throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
 		}
 		try {
-			String subject = Jwts.parser()
+			var claims = Jwts.parser()
 					.verifyWith(internalKey)
 					.build()
 					.parseSignedClaims(token)
-					.getPayload()
-					.getSubject();
-			return UUID.fromString(subject);
+					.getPayload();
+			// payment-bound 등 상태 변경 API는 exp 없는 토큰을 허용하지 않는다.
+			if (claims.getExpiration() == null) {
+				throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+			}
+			return UUID.fromString(claims.getSubject());
+		} catch (BusinessException exception) {
+			throw exception;
 		} catch (RuntimeException exception) {
 			throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
 		}

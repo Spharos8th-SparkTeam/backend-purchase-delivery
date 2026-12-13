@@ -32,7 +32,7 @@ public class TradePaymentInternalController {
 
     @Operation(
             summary = "결제 요청 바인딩",
-            description = "Checkout 생성 후 거래에 paymentUuid를 연결한다. 결제 전 취소 시 Session expire에 사용한다."
+            description = "Checkout URL 반환 전 거래에 paymentUuid를 연결한다. 재결제 시 previousPaymentUuid로 현재 UUID를 검증한다."
     )
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/payment-bound")

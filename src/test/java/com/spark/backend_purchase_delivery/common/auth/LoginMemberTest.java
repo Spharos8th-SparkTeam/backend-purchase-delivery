@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LoginMemberTest {
 
 	private static final UUID MEMBER_ID = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+	private static final byte[] SECRET = Base64.getDecoder().decode(
+			"ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=");
 
 	@AfterEach
 	void clearRequest() {
@@ -70,8 +72,7 @@ class LoginMemberTest {
 		String issued = loginMember.issueInternalToken(MEMBER_ID);
 
 		var claims = Jwts.parser()
-				.verifyWith(Keys.hmacShaKeyFor(Base64.getDecoder().decode(
-						"ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=")))
+				.verifyWith(Keys.hmacShaKeyFor(SECRET))
 				.build()
 				.parseSignedClaims(issued)
 				.getPayload();
@@ -80,6 +81,52 @@ class LoginMemberTest {
 		assertThat(claims.getExpiration()).isNotNull();
 		assertThat(claims.getExpiration().toInstant()).isAfter(Instant.now());
 		assertThat(claims.getIssuedAt()).isNotNull();
+	}
+
+	@Test
+	void rejectsTokenWithoutExpiration() {
+		String token = Jwts.builder()
+				.subject(MEMBER_ID.toString())
+				.signWith(Keys.hmacShaKeyFor(SECRET))
+				.compact();
+		bind(token);
+
+		assertThatThrownBy(() -> new LoginMember(new MockEnvironment()).requireMatching(MEMBER_ID))
+				.isInstanceOf(BusinessException.class)
+				.extracting(exception -> ((BusinessException) exception).getErrorCode())
+				.isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
+	}
+
+	@Test
+	void rejectsExpiredToken() {
+		String token = Jwts.builder()
+				.subject(MEMBER_ID.toString())
+				.expiration(Date.from(Instant.now().minus(1, ChronoUnit.MINUTES)))
+				.signWith(Keys.hmacShaKeyFor(SECRET))
+				.compact();
+		bind(token);
+
+		assertThatThrownBy(() -> new LoginMember(new MockEnvironment()).requireMatching(MEMBER_ID))
+				.isInstanceOf(BusinessException.class)
+				.extracting(exception -> ((BusinessException) exception).getErrorCode())
+				.isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
+	}
+
+	@Test
+	void rejectsInvalidSignature() {
+		byte[] otherSecret = Base64.getDecoder().decode(
+				"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+		String token = Jwts.builder()
+				.subject(MEMBER_ID.toString())
+				.expiration(Date.from(Instant.now().plus(1, ChronoUnit.MINUTES)))
+				.signWith(Keys.hmacShaKeyFor(otherSecret))
+				.compact();
+		bind(token);
+
+		assertThatThrownBy(() -> new LoginMember(new MockEnvironment()).requireMatching(MEMBER_ID))
+				.isInstanceOf(BusinessException.class)
+				.extracting(exception -> ((BusinessException) exception).getErrorCode())
+				.isEqualTo(ErrorCode.NOT_AUTHORIZED_OTHER);
 	}
 
 	private static void bind(String internalToken) {
@@ -92,8 +139,7 @@ class LoginMemberTest {
 		return Jwts.builder()
 				.subject(memberId.toString())
 				.expiration(Date.from(Instant.now().plus(1, ChronoUnit.MINUTES)))
-				.signWith(Keys.hmacShaKeyFor(Base64.getDecoder().decode(
-						"ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=")))
+				.signWith(Keys.hmacShaKeyFor(SECRET))
 				.compact();
 	}
 }

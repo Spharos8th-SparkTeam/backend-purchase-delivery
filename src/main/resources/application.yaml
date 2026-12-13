@@ -38,10 +38,14 @@ clients:
   chat-base-url: ${CHAT_BASE_URL:http://backend-chat}
   payment-base-url: ${PAYMENT_BASE_URL:http://backend-payment}
   service-api-token: ${SERVICE_API_TOKEN:}
+  connect-timeout-ms: ${CLIENTS_CONNECT_TIMEOUT_MS:5000}
+  read-timeout-ms: ${CLIENTS_READ_TIMEOUT_MS:30000}
 
 app:
   kafka:
     payment-events-topic: ${KAFKA_PAYMENT_EVENTS_TOPIC:payment.events}
+    consumer-retry-interval-ms: ${KAFKA_CONSUMER_RETRY_INTERVAL_MS:1000}
+    consumer-retry-max-attempts: ${KAFKA_CONSUMER_RETRY_MAX_ATTEMPTS:3}
 
 eureka:
   client:

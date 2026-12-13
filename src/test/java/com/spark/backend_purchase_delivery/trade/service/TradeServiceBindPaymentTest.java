@@ -30,6 +30,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,6 +65,7 @@ class TradeServiceBindPaymentTest {
     private final UUID buyerId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private final UUID paymentId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    private final UUID nextPaymentId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
     @Test
     void bindsPaymentUuidWhileAwaitingPayment() throws Exception {
@@ -105,20 +108,90 @@ class TradeServiceBindPaymentTest {
         assertThat(response.isApplied()).isTrue();
         assertThat(response.getMessage()).isEqualTo("이미 연결된 결제 요청입니다");
         assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
+        verify(paymentClient, never()).isRebindable(paymentId, buyerId);
     }
 
     @Test
-    void rejectsBindWithDifferentPaymentUuid() throws Exception {
+    void rejectsBindWithDifferentPaymentUuidWithoutPrevious() throws Exception {
         Trade trade = trade(TradePhase.AWAITING_PAYMENT);
         set(trade, "paymentUuid", paymentId);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
         TradePaymentBindRequest request = new TradePaymentBindRequest();
-        request.setPaymentUuid(UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc"));
+        request.setPaymentUuid(nextPaymentId);
 
         assertThatThrownBy(() -> tradeService.bindPayment(tradeId, buyerId, request))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+    }
+
+    @Test
+    void rejectsStaleBindWhenPreviousDoesNotMatchCurrent() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        set(trade, "paymentStatus", TradePaymentStatus.FAILED);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(nextPaymentId);
+        request.setPreviousPaymentUuid(UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd"));
+
+        assertThatThrownBy(() -> tradeService.bindPayment(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
+    }
+
+    @Test
+    void replacesPaymentUuidWhenPreviousMatchesAndLocallyFailed() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        set(trade, "paymentStatus", TradePaymentStatus.FAILED);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(nextPaymentId);
+        request.setPreviousPaymentUuid(paymentId);
+
+        TradePaymentApplyResponse response = tradeService.bindPayment(tradeId, buyerId, request);
+
+        assertThat(response.isApplied()).isTrue();
+        assertThat(trade.getPaymentUuid()).isEqualTo(nextPaymentId);
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PENDING);
+        verify(paymentClient, never()).isRebindable(paymentId, buyerId);
+    }
+
+    @Test
+    void replacesPaymentUuidWhenPaymentServiceAllowsRebind() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(paymentClient.isRebindable(paymentId, buyerId)).thenReturn(true);
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(nextPaymentId);
+        request.setPreviousPaymentUuid(paymentId);
+
+        TradePaymentApplyResponse response = tradeService.bindPayment(tradeId, buyerId, request);
+
+        assertThat(response.isApplied()).isTrue();
+        assertThat(trade.getPaymentUuid()).isEqualTo(nextPaymentId);
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PENDING);
+    }
+
+    @Test
+    void rejectsReplaceWhenPaymentStillActive() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(paymentClient.isRebindable(paymentId, buyerId)).thenReturn(false);
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(nextPaymentId);
+        request.setPreviousPaymentUuid(paymentId);
+
+        assertThatThrownBy(() -> tradeService.bindPayment(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_NOT_PAYABLE);
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
     }
 
     private Trade trade(TradePhase phase) throws Exception {

@@ -139,6 +139,27 @@ class TradeServiceCancelTest {
                 .isEqualTo(ErrorCode.TRADE_PAYMENT_ALREADY_COMPLETED);
 
         assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
+        verify(tradeStatusLogRepository, never()).save(any());
+    }
+
+    @Test
+    void keepsAwaitingPaymentWhenPaymentCancelTimesOut() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+        doThrow(new BusinessException(ErrorCode.UPSTREAM_FAILED))
+                .when(paymentClient)
+                .cancelPayment(paymentId, buyerId);
+
+        assertThatThrownBy(() -> tradeService.cancelTrade(tradeId, buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.UPSTREAM_FAILED);
+
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
         verify(tradeStatusLogRepository, never()).save(any());
     }
 

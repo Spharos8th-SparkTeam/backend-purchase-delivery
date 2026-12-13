@@ -2,11 +2,13 @@ package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.trade.dto.kafka.PaymentEventData;
 import com.spark.backend_purchase_delivery.trade.dto.kafka.PaymentEventMessage;
+import com.spark.backend_purchase_delivery.trade.entity.PaymentAnomaly;
 import com.spark.backend_purchase_delivery.trade.entity.ProcessedEvent;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
 import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
+import com.spark.backend_purchase_delivery.trade.repository.PaymentAnomalyRepository;
 import com.spark.backend_purchase_delivery.trade.repository.ProcessedEventRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
@@ -43,17 +45,22 @@ class TradePaymentEventServiceTest {
     @Mock
     private ProcessedEventRepository processedEventRepository;
 
+    @Mock
+    private PaymentAnomalyRepository paymentAnomalyRepository;
+
     @InjectMocks
     private TradePaymentEventService tradePaymentEventService;
 
     private final UUID eventId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID tradeId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private final UUID paymentId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private final UUID otherPaymentId = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private final UUID buyerId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
     @Test
     void marksAwaitingPaymentAsPaid() throws Exception {
         Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", paymentId);
         when(processedEventRepository.existsById(eventId)).thenReturn(false);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
@@ -68,8 +75,9 @@ class TradePaymentEventServiceTest {
     }
 
     @Test
-    void skipsCanceledTradeOnSucceeded() throws Exception {
+    void recordsAnomalyAndSkipsCanceledTradeOnSucceeded() throws Exception {
         Trade trade = trade(TradePhase.CANCELED, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", paymentId);
         when(processedEventRepository.existsById(eventId)).thenReturn(false);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
@@ -78,6 +86,10 @@ class TradePaymentEventServiceTest {
         assertThat(trade.getPhase()).isEqualTo(TradePhase.CANCELED);
         verify(tradeStatusLogRepository, never()).save(any());
         verify(processedEventRepository).save(any(ProcessedEvent.class));
+        ArgumentCaptor<PaymentAnomaly> anomalyCaptor = ArgumentCaptor.forClass(PaymentAnomaly.class);
+        verify(paymentAnomalyRepository).save(anomalyCaptor.capture());
+        assertThat(anomalyCaptor.getValue().getReason())
+                .isEqualTo(TradePaymentEventService.ANOMALY_CANCELED_TRADE_PAID);
     }
 
     @Test
@@ -93,6 +105,7 @@ class TradePaymentEventServiceTest {
     @Test
     void doesNotMarkProcessedOnAmountMismatch() throws Exception {
         Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", paymentId);
         when(processedEventRepository.existsById(eventId)).thenReturn(false);
         when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
 
@@ -142,6 +155,55 @@ class TradePaymentEventServiceTest {
 
         assertThat(trade.getPaymentUuid()).isEqualTo(paymentId);
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.REFUNDED);
+    }
+
+    @Test
+    void rejectsSucceededWhenPaymentUuidMismatches() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", otherPaymentId);
+        when(processedEventRepository.existsById(eventId)).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        tradePaymentEventService.handle(succeededMessage(new BigDecimal("25.00")));
+
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentUuid()).isEqualTo(otherPaymentId);
+        verify(tradeStatusLogRepository, never()).save(any());
+        ArgumentCaptor<PaymentAnomaly> anomalyCaptor = ArgumentCaptor.forClass(PaymentAnomaly.class);
+        verify(paymentAnomalyRepository).save(anomalyCaptor.capture());
+        assertThat(anomalyCaptor.getValue().getReason())
+                .isEqualTo(TradePaymentEventService.ANOMALY_PAYMENT_UUID_MISMATCH);
+        verify(processedEventRepository).save(any(ProcessedEvent.class));
+    }
+
+    @Test
+    void rejectsRefundWhenPaymentUuidMismatches() throws Exception {
+        Trade trade = trade(TradePhase.PAID, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", otherPaymentId);
+        set(trade, "paymentStatus", TradePaymentStatus.PAID);
+        when(processedEventRepository.existsById(eventId)).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        tradePaymentEventService.handle(refundedMessage());
+
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PAID);
+        assertThat(trade.getPaymentUuid()).isEqualTo(otherPaymentId);
+        verify(paymentAnomalyRepository).save(any(PaymentAnomaly.class));
+        verify(processedEventRepository).save(any(ProcessedEvent.class));
+    }
+
+    @Test
+    void marksPaymentFailedOnExpiredEvent() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", paymentId);
+        when(processedEventRepository.existsById(eventId)).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        tradePaymentEventService.handle(terminalMessage(TradePaymentEventService.EVENT_PAYMENT_EXPIRED));
+
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.FAILED);
+        verify(processedEventRepository).save(any(ProcessedEvent.class));
     }
 
     @Test
@@ -197,6 +259,24 @@ class TradePaymentEventServiceTest {
         message.setEventType(TradePaymentEventService.EVENT_PAYMENT_REFUNDED);
         message.setEventVersion(1);
         message.setOccurredAt("2026-01-02T03:04:05Z");
+        message.setData(data);
+        return message;
+    }
+
+    private PaymentEventMessage terminalMessage(String eventType) {
+        PaymentEventData data = new PaymentEventData();
+        data.setPaymentUuid(paymentId);
+        data.setTradeUuid(tradeId);
+        data.setBuyerUuid(buyerId);
+        data.setAmount(new BigDecimal("25.00"));
+        data.setCurrencyCode("USD");
+        data.setStatus("FAILED");
+
+        PaymentEventMessage message = new PaymentEventMessage();
+        message.setEventId(eventId);
+        message.setEventType(eventType);
+        message.setEventVersion(1);
+        message.setOccurredAt("2026-01-01T00:00:00Z");
         message.setData(data);
         return message;
     }

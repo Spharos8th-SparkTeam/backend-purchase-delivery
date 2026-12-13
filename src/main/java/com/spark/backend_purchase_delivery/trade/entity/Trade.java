@@ -217,6 +217,11 @@ public class Trade extends BaseEntity {
 
     public void bindPayment(UUID paymentUuid) {
         this.paymentUuid = paymentUuid;
+        this.paymentStatus = TradePaymentStatus.PENDING;
+    }
+
+    public void markPaymentFailed() {
+        this.paymentStatus = TradePaymentStatus.FAILED;
     }
 
     public void markPaid(UUID paymentUuid, LocalDateTime paidAt) {
@@ -227,6 +232,9 @@ public class Trade extends BaseEntity {
     }
 
     public void markRefunded(UUID paymentUuid) {
+        if (this.paymentUuid != null && !this.paymentUuid.equals(paymentUuid)) {
+            return;
+        }
         this.paymentStatus = TradePaymentStatus.REFUNDED;
         if (this.paymentUuid == null) {
             this.paymentUuid = paymentUuid;

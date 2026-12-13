@@ -3,6 +3,7 @@ package com.spark.backend_purchase_delivery.trade.service;
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -82,6 +83,7 @@ public class TradeService {
     private final ProductClient productClient;
     private final UserClient userClient;
     private final ChatClient chatClient;
+    private final PaymentClient paymentClient;
     private final TradeMessageOutboxRepository tradeMessageOutboxRepository;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -303,6 +305,10 @@ public class TradeService {
         LocalDateTime now = LocalDateTime.now();
         TradePhase fromPhase = trade.getPhase();
         if (DIRECT_CANCEL_PHASES.contains(fromPhase)) {
+            // 잠금 상태에서 Session expire 후 CANCELED로 바꿔, 취소 직후 결제 완료 레이스를 막는다
+            if (fromPhase == TradePhase.AWAITING_PAYMENT && trade.getPaymentUuid() != null) {
+                paymentClient.cancelPayment(trade.getPaymentUuid(), trade.getBuyerUuid());
+            }
             trade.markCanceled(memberId, reason.getReasonCode(), request.getCancelDetail(), now);
             saveStatusLog(fromPhase, TradePhase.CANCELED, memberId, "거래 취소", trade.getTradeUuid(), now);
             return actionResponse(trade, "거래가 취소되었습니다");
@@ -392,6 +398,7 @@ public class TradeService {
                 .buyerId(trade.getBuyerUuid())
                 .phase(trade.getPhase())
                 .paymentStatus(trade.getPaymentStatus())
+                .paymentUuid(trade.getPaymentUuid())
                 .sellerNickname(trade.getSellerNickname())
                 .buyerNickname(trade.getBuyerNickname())
                 .productTitle(trade.getProductTitle())

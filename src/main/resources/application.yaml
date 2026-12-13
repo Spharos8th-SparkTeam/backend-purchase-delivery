@@ -21,12 +21,27 @@ spring:
         format_sql: true
     database-platform: org.hibernate.dialect.MySQLDialect
     open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: backend-purchase-delivery
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
 
 clients:
   product-base-url: ${PRODUCT_BASE_URL:http://backend-product}
   user-base-url: ${USER_BASE_URL:http://user-service}
   chat-base-url: ${CHAT_BASE_URL:http://backend-chat}
+  payment-base-url: ${PAYMENT_BASE_URL:http://backend-payment}
   service-api-token: ${SERVICE_API_TOKEN:}
+
+app:
+  kafka:
+    payment-events-topic: ${KAFKA_PAYMENT_EVENTS_TOPIC:payment.events}
 
 eureka:
   client:

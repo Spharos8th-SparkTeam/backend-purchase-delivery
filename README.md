@@ -9,12 +9,11 @@ ReSpark(글로벌 완구 중고거래 플랫폼)의 **구매/배송 서비스**�
 
 ## 주요 기능
 
-- 구매/판매 내역 조회 및 상세
+- 구매/판매 내역 조회 및 상세 (`paymentUuid` 포함)
+- 결제 Kafka 이벤트 소비 (`PAYMENT_SUCCEEDED` → PAID, `PAYMENT_REFUNDED` → paymentStatus)
 - 구매 확정
-- 거래 취소
+- 거래 취소 (결제 전 `paymentUuid`가 있으면 결제 Session expire)
 - 배송 조회
-
-> 현재는 서비스 기본 환경 설정 단계이며, 위 기능은 순차적으로 구현한다.
 
 ## 기술 스택
 
@@ -23,6 +22,7 @@ ReSpark(글로벌 완구 중고거래 플랫폼)의 **구매/배송 서비스**�
 | 언어 / 프레임워크 | Java 17, Spring Boot 4.0.10 |
 | 빌드 | Gradle |
 | 데이터베이스 | MySQL, Spring Data JPA |
+| 메시징 | Kafka (`payment.events` 소비) |
 | 보안 | Gateway JWT 검증 · 서비스는 비즈니스 권한 검증 |
 | API 문서 | springdoc-openapi (Swagger UI) |
 | 서비스 등록 | Eureka Client |
@@ -68,6 +68,24 @@ backend-purchase-delivery
 | `DB_PASSWORD` | DB 비밀번호 |
 | `EUREKA_CLIENT_SERVICEURL_DEFAULTZONE` | Eureka 주소. 없으면 `http://localhost:8761/eureka/` |
 | `SERVER_PORT` | 서버 포트. 기본 `0`(동적 할당). 로컬에서 고정하려면 예: `8080` |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka Broker 주소. 결제 이벤트 소비에 사용 |
+| `PAYMENT_BASE_URL` | 결제 서비스 Base URL (Eureka 서비스명 또는 URL) |
+| `PRODUCT_BASE_URL` | 상품 서비스 Base URL |
+| `USER_BASE_URL` | 회원 서비스 Base URL |
+| `CHAT_BASE_URL` | 채팅 서비스 Base URL |
+| `SERVICE_API_TOKEN` | 서비스 간 호출용 토큰 (필요 시) |
+
+## Kafka 이벤트 소비
+
+| 항목 | 값 |
+| :--- | :--- |
+| Topic | `payment.events` |
+| Consumer group | `backend-purchase-delivery` |
+| Key | `tradeUuid` |
+| 멱등 | `processed_event.event_id` |
+
+- `PAYMENT_SUCCEEDED`: `AWAITING_PAYMENT` → `PAID`, `paymentUuid`·`paidAt` 저장. 금액 불일치·`CANCELED`면 반영하지 않음.
+- `PAYMENT_REFUNDED`: `paymentStatus=REFUNDED`만 반영. phase는 유지.
 
 ### 실행
 

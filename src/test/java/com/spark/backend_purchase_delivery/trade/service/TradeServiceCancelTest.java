@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
@@ -62,6 +63,9 @@ class TradeServiceCancelTest {
     private ChatClient chatClient;
 
     @Mock
+    private PaymentClient paymentClient;
+
+    @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;
 
     @Mock
@@ -74,6 +78,7 @@ class TradeServiceCancelTest {
     private final UUID buyerId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID sellerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private final UUID otherId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private final UUID paymentId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
     @Test
     void cancelsBeforePayment() throws Exception {
@@ -89,6 +94,32 @@ class TradeServiceCancelTest {
         assertThat(trade.getCanceledAt()).isNotNull();
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.CANCELED);
         assertThat(savedLog().getToPhase()).isEqualTo(TradePhase.CANCELED);
+        verify(paymentClient, never()).cancelPayment(any(), any());
+    }
+
+    @Test
+    void cancelsAwaitingPaymentAndExpiresSessionWhenPaymentUuidPresent() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", paymentId);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+
+        TradeActionResponse response = tradeService.cancelTrade(tradeId, buyerId, request());
+
+        assertThat(response.getPhase()).isEqualTo(TradePhase.CANCELED);
+        verify(paymentClient).cancelPayment(paymentId, buyerId);
+    }
+
+    @Test
+    void cancelsAwaitingPaymentWithoutPaymentUuidWithoutCallingPayment() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        when(cancelReasonRepository.findByReasonCode("changed_mind")).thenReturn(Optional.of(reason()));
+
+        tradeService.cancelTrade(tradeId, buyerId, request());
+
+        verify(paymentClient, never()).cancelPayment(any(), any());
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.CANCELED);
     }
 
     @Test

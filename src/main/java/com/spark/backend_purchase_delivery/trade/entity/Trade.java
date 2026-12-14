@@ -225,6 +225,10 @@ public class Trade extends BaseEntity {
     }
 
     public void markPaid(UUID paymentUuid, LocalDateTime paidAt) {
+        if (this.paymentStatus == TradePaymentStatus.REFUNDED
+                || this.paymentStatus == TradePaymentStatus.REFUND_PENDING) {
+            return;
+        }
         this.phase = TradePhase.PAID;
         this.paymentStatus = TradePaymentStatus.PAID;
         this.paymentUuid = paymentUuid;

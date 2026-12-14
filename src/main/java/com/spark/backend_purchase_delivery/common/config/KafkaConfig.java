@@ -7,12 +7,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.kafka.autoconfigure.ConcurrentKafkaListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
@@ -28,36 +30,36 @@ public class KafkaConfig {
 
     private final FailedPaymentEventRepository failedPaymentEventRepository;
 
-    @Value("${app.kafka.payment-events-topic:payment.events}")
-    private String paymentEventsTopic;
-
     @Value("${app.kafka.consumer-retry-interval-ms:1000}")
     private long retryIntervalMs;
 
     @Value("${app.kafka.consumer-retry-max-attempts:3}")
     private long retryMaxAttempts;
 
+    // Boot yaml(ack-mode, auto-startup 등)을 configurer로 적용한 뒤 ErrorHandler만 추가한다.
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
-            ConsumerFactory<String, String> consumerFactory,
-            KafkaTemplate<String, String> kafkaTemplate
+    public ConcurrentKafkaListenerContainerFactory<?, ?> kafkaListenerContainerFactory(
+            ConcurrentKafkaListenerContainerFactoryConfigurer configurer,
+            ConsumerFactory<Object, Object> kafkaConsumerFactory,
+            CommonErrorHandler paymentEventErrorHandler
     ) {
-        ConcurrentKafkaListenerContainerFactory<String, String> factory =
+        ConcurrentKafkaListenerContainerFactory<Object, Object> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(consumerFactory);
+        configurer.configure(factory, kafkaConsumerFactory);
+        factory.setCommonErrorHandler(paymentEventErrorHandler);
+        return factory;
+    }
 
+    @Bean
+    public CommonErrorHandler paymentEventErrorHandler(KafkaTemplate<Object, Object> kafkaTemplate) {
         DeadLetterPublishingRecoverer dltRecoverer = new DeadLetterPublishingRecoverer(
                 kafkaTemplate,
                 (record, exception) -> new TopicPartition(record.topic() + ".DLT", record.partition())
         );
-
-        DefaultErrorHandler errorHandler = new DefaultErrorHandler((record, exception) -> {
+        return new DefaultErrorHandler((record, exception) -> {
             persistFailedRecord(record, exception);
             dltRecoverer.accept(record, exception);
         }, new FixedBackOff(retryIntervalMs, retryMaxAttempts));
-
-        factory.setCommonErrorHandler(errorHandler);
-        return factory;
     }
 
     private void persistFailedRecord(ConsumerRecord<?, ?> record, Exception exception) {

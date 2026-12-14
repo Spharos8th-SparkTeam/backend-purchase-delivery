@@ -223,7 +223,39 @@ class TradePaymentEventServiceTest {
         assertThat(captor.getValue().getEventId()).isEqualTo(eventId);
     }
 
+    @Test
+    void doesNotRevertRefundedWhenSucceededIsReprocessed() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT, new BigDecimal("25.00"), BigDecimal.ZERO);
+        set(trade, "paymentUuid", paymentId);
+        UUID succeededEventId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID refundEventId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+        when(processedEventRepository.existsById(refundEventId)).thenReturn(false);
+        when(processedEventRepository.existsById(succeededEventId)).thenReturn(false);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        // 성공 이벤트는 DLT로 빠졌다고 가정하고, 환불이 먼저 반영된 뒤 성공이 재처리된다.
+        tradePaymentEventService.handle(refundedMessage(refundEventId));
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.REFUNDED);
+
+        tradePaymentEventService.handle(succeededMessage(succeededEventId, new BigDecimal("25.00")));
+
+        assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
+        assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.REFUNDED);
+        assertThat(trade.getPaidAt()).isNull();
+        verify(tradeStatusLogRepository, never()).save(any());
+        ArgumentCaptor<PaymentAnomaly> anomalyCaptor = ArgumentCaptor.forClass(PaymentAnomaly.class);
+        verify(paymentAnomalyRepository).save(anomalyCaptor.capture());
+        assertThat(anomalyCaptor.getValue().getReason())
+                .isEqualTo(TradePaymentEventService.ANOMALY_SUCCEEDED_AFTER_REFUND);
+    }
+
     private PaymentEventMessage succeededMessage(BigDecimal amount) {
+        return succeededMessage(eventId, amount);
+    }
+
+    private PaymentEventMessage succeededMessage(UUID id, BigDecimal amount) {
         PaymentEventData data = new PaymentEventData();
         data.setPaymentUuid(paymentId);
         data.setTradeUuid(tradeId);
@@ -234,7 +266,7 @@ class TradePaymentEventServiceTest {
         data.setApprovedAt("2026-01-01T00:00:00Z");
 
         PaymentEventMessage message = new PaymentEventMessage();
-        message.setEventId(eventId);
+        message.setEventId(id);
         message.setEventType(TradePaymentEventService.EVENT_PAYMENT_SUCCEEDED);
         message.setEventVersion(1);
         message.setOccurredAt("2026-01-01T00:00:00Z");
@@ -243,6 +275,10 @@ class TradePaymentEventServiceTest {
     }
 
     private PaymentEventMessage refundedMessage() {
+        return refundedMessage(eventId);
+    }
+
+    private PaymentEventMessage refundedMessage(UUID id) {
         PaymentEventData data = new PaymentEventData();
         data.setPaymentUuid(paymentId);
         data.setRefundUuid(UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"));
@@ -255,7 +291,7 @@ class TradePaymentEventServiceTest {
         data.setRefundedAt("2026-01-02T03:04:05Z");
 
         PaymentEventMessage message = new PaymentEventMessage();
-        message.setEventId(eventId);
+        message.setEventId(id);
         message.setEventType(TradePaymentEventService.EVENT_PAYMENT_REFUNDED);
         message.setEventVersion(1);
         message.setOccurredAt("2026-01-02T03:04:05Z");

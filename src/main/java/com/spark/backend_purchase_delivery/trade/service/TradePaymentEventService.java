@@ -6,6 +6,7 @@ import com.spark.backend_purchase_delivery.trade.entity.PaymentAnomaly;
 import com.spark.backend_purchase_delivery.trade.entity.ProcessedEvent;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
+import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.PaymentAnomalyRepository;
 import com.spark.backend_purchase_delivery.trade.repository.ProcessedEventRepository;
@@ -35,6 +36,7 @@ public class TradePaymentEventService {
 
     public static final String ANOMALY_CANCELED_TRADE_PAID = "CANCELED_TRADE_PAID";
     public static final String ANOMALY_PAYMENT_UUID_MISMATCH = "PAYMENT_UUID_MISMATCH";
+    public static final String ANOMALY_SUCCEEDED_AFTER_REFUND = "SUCCEEDED_AFTER_REFUND";
 
     private final TradeRepository tradeRepository;
     private final TradeStatusLogRepository tradeStatusLogRepository;
@@ -117,6 +119,25 @@ public class TradePaymentEventService {
                     message.getEventId(),
                     data.getTradeUuid(),
                     data.getPaymentUuid()
+            );
+            return true;
+        }
+        // 환불이 먼저 반영된 뒤 DLT에서 과거 SUCCEEDED가 재처리되어도 PAID로 되돌리지 않는다.
+        if (trade.getPaymentStatus() == TradePaymentStatus.REFUNDED
+                || trade.getPaymentStatus() == TradePaymentStatus.REFUND_PENDING) {
+            recordAnomaly(
+                    message,
+                    data.getTradeUuid(),
+                    data.getPaymentUuid(),
+                    ANOMALY_SUCCEEDED_AFTER_REFUND,
+                    "paymentStatus=" + trade.getPaymentStatus()
+            );
+            log.warn(
+                    "환불 이후 결제 성공 재처리 무시. eventId={}, tradeUuid={}, paymentUuid={}, paymentStatus={}",
+                    message.getEventId(),
+                    data.getTradeUuid(),
+                    data.getPaymentUuid(),
+                    trade.getPaymentStatus()
             );
             return true;
         }

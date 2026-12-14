@@ -271,8 +271,9 @@ class TradeBindCancelConcurrencyTest {
                             seller_nickname, buyer_nickname,
                             product_title, product_thumbnail_key, product_price_amount,
                             delivery_fee_amount, membership_applied, fee_rate_percent,
-                            buyer_recipient_name, buyer_address_line
-                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            buyer_recipient_name, buyer_phone_number, buyer_address_line,
+                            buyer_city, buyer_admin_area, buyer_country, buyer_postcode
+                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         tradeId,
                         "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -287,7 +288,12 @@ class TradeBindCancelConcurrencyTest {
                         false,
                         10.00,
                         "구매자",
-                        "서울 강남구 테헤란로 1"
+                        "01012345678",
+                        "서울 강남구 테헤란로 1",
+                        "서울",
+                        "강남구",
+                        "KR",
+                        "06236"
                 );
             } else {
                 jdbcTemplate.update("""
@@ -298,8 +304,9 @@ class TradeBindCancelConcurrencyTest {
                             product_title, product_thumbnail_key, product_price_amount,
                             delivery_fee_amount, membership_applied, fee_rate_percent,
                             payment_uuid,
-                            buyer_recipient_name, buyer_address_line
-                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            buyer_recipient_name, buyer_phone_number, buyer_address_line,
+                            buyer_city, buyer_admin_area, buyer_country, buyer_postcode
+                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         tradeId,
                         "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -315,7 +322,12 @@ class TradeBindCancelConcurrencyTest {
                         10.00,
                         paymentUuid,
                         "구매자",
-                        "서울 강남구 테헤란로 1"
+                        "01012345678",
+                        "서울 강남구 테헤란로 1",
+                        "서울",
+                        "강남구",
+                        "KR",
+                        "06236"
                 );
             }
         });

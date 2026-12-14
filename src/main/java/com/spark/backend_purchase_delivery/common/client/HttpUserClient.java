@@ -88,8 +88,13 @@ public class HttpUserClient implements UserClient {
                 .filter(item -> addressId.equals(item.addressId()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
-        if (address.recipientName() == null || address.recipientName().isBlank()
-                || address.addressLine() == null || address.addressLine().isBlank()) {
+        if (!present(address.recipientName())
+                || !present(address.phoneNumber())
+                || !present(address.addressLine())
+                || !present(address.city())
+                || !present(address.adminArea())
+                || !present(address.country())
+                || !present(address.postcode())) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
         return new SellerAddress(
@@ -103,6 +108,10 @@ public class HttpUserClient implements UserClient {
                 address.country(),
                 address.postcode()
         );
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     private record UserProfile(UUID userId, String nickname, String email) {

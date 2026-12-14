@@ -268,8 +268,17 @@ public class Trade extends BaseEntity {
     }
 
     public boolean hasBuyerAddress() {
-        return buyerRecipientName != null && !buyerRecipientName.isBlank()
-                && buyerAddressLine != null && !buyerAddressLine.isBlank();
+        return present(buyerRecipientName)
+                && present(buyerPhoneNumber)
+                && present(buyerAddressLine)
+                && present(buyerCity)
+                && present(buyerAdminArea)
+                && present(buyerCountry)
+                && present(buyerPostcode);
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     public void bindPayment(UUID paymentUuid) {

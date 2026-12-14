@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
 import com.spark.backend_purchase_delivery.common.error.BusinessException;
@@ -11,6 +12,7 @@ import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepositor
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
+import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.CancelReasonRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeMessageOutboxRepository;
@@ -59,6 +61,9 @@ class TradeServiceConfirmTest {
 
     @Mock
     private ChatClient chatClient;
+
+    @Mock
+    private PaymentClient paymentClient;
 
     @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;
@@ -160,6 +165,19 @@ class TradeServiceConfirmTest {
                 .isEqualTo(ErrorCode.TRADE_NOT_FOUND);
     }
 
+    @Test
+    void rejectsConfirmWhenRefunded() throws Exception {
+        Trade trade = trade(TradePhase.PAID);
+        set(trade, "paymentStatus", TradePaymentStatus.REFUNDED);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        assertThatThrownBy(() -> tradeService.confirmTrade(tradeId, buyerId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_PAYMENT_REFUNDED);
+        verify(tradeStatusLogRepository, never()).save(any());
+    }
+
     private Trade trade(TradePhase phase) throws Exception {
         Constructor<Trade> constructor = Trade.class.getDeclaredConstructor();
         constructor.setAccessible(true);
@@ -168,6 +186,7 @@ class TradeServiceConfirmTest {
         set(trade, "buyerUuid", buyerId);
         set(trade, "sellerUuid", sellerId);
         set(trade, "phase", phase);
+        set(trade, "paymentStatus", TradePaymentStatus.PAID);
         return trade;
     }
 

@@ -1,5 +1,5 @@
 -- backend-purchase-delivery 스키마
--- 소유 테이블: cancel_reason, trade, trade_status_log, trade_message_outbox, shipment, shipment_checkpoint
+-- 소유 테이블: cancel_reason, trade, processed_event, trade_status_log, trade_message_outbox, shipment, shipment_checkpoint
 -- ERD에서는 created_at/updated_at 을 BaseEntity 공통으로 생략한다.
 -- 물리 DDL에는 JPA BaseEntity 매핑이 있는 테이블에 created_at/updated_at 을 둔다.
 -- 신규 설치는 이 파일만으로 앱 기동에 필요한 테이블/컬럼을 맞춘다.
@@ -75,6 +75,7 @@ CREATE TABLE trade (
   canceled_by_uuid CHAR(36) NULL COMMENT '취소를 요청/실행한 회원 UUID',
   accept_due_at DATETIME(6) NULL COMMENT '판매자 수락 기한',
   accepted_at DATETIME(6) NULL COMMENT '판매자 수락 시각',
+  payment_uuid CHAR(36) NULL COMMENT '결제 서비스 payment UUID (payment-bound 이후 저장)',
   paid_at DATETIME(6) NULL COMMENT '결제 완료 시각',
   delivered_at DATETIME(6) NULL COMMENT '배송 완료 시각',
   confirm_due_at DATETIME(6) NULL COMMENT '구매 확정 기한 (보통 배송완료+N일)',
@@ -89,8 +90,52 @@ CREATE TABLE trade (
   KEY ix_trade_seller (seller_uuid, phase, created_at),
   KEY ix_trade_product (product_uuid),
   KEY ix_trade_accept_due (phase, accept_due_at),
-  KEY ix_trade_confirm_due (phase, confirm_due_at)
+  KEY ix_trade_confirm_due (phase, confirm_due_at),
+  KEY ix_trade_payment_uuid (payment_uuid)
 ) COMMENT='거래 원장. 정산 계좌 스냅샷(payout_*)은 판매자 수락 이후 거래에 복사';
+
+-- -----------------------------------------------------
+-- processed_event: Kafka 결제 이벤트 멱등 키
+-- -----------------------------------------------------
+CREATE TABLE processed_event (
+  event_id CHAR(36) NOT NULL COMMENT 'Kafka 이벤트 ID',
+  event_type VARCHAR(80) NOT NULL COMMENT 'PAYMENT_SUCCEEDED / PAYMENT_REFUNDED 등',
+  processed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '처리 시각',
+  PRIMARY KEY (event_id)
+) COMMENT='결제 Kafka 이벤트 소비 멱등';
+
+-- -----------------------------------------------------
+-- payment_anomaly: 보정이 필요한 결제 이벤트
+-- -----------------------------------------------------
+CREATE TABLE payment_anomaly (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  event_id CHAR(36) NOT NULL COMMENT 'Kafka 이벤트 ID',
+  event_type VARCHAR(80) NOT NULL COMMENT '이벤트 타입',
+  trade_uuid CHAR(36) NULL COMMENT '거래 UUID',
+  payment_uuid CHAR(36) NULL COMMENT '이벤트 결제 UUID',
+  reason VARCHAR(80) NOT NULL COMMENT 'CANCELED_TRADE_PAID / PAYMENT_UUID_MISMATCH 등',
+  detail VARCHAR(500) NULL COMMENT '운영 보정용 상세',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  resolved_at DATETIME(6) NULL COMMENT '수동 보정 완료 시각',
+  PRIMARY KEY (id),
+  KEY ix_payment_anomaly_trade (trade_uuid, created_at),
+  KEY ix_payment_anomaly_reason (reason, resolved_at)
+) COMMENT='결제-거래 불일치 보정 대상';
+
+-- -----------------------------------------------------
+-- failed_payment_event: Kafka 재시도 소진 실패 기록
+-- -----------------------------------------------------
+CREATE TABLE failed_payment_event (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  topic VARCHAR(120) NOT NULL COMMENT '원본 토픽',
+  partition_no INT NOT NULL COMMENT '파티션',
+  record_offset BIGINT NOT NULL COMMENT '오프셋',
+  payload LONGTEXT NOT NULL COMMENT '원본 페이로드',
+  error_message VARCHAR(500) NULL COMMENT '마지막 오류 메시지',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  KEY ix_failed_payment_event_topic (topic, created_at)
+) COMMENT='결제 이벤트 재시도 소진 후 수동 재처리 대상';
 
 -- -----------------------------------------------------
 -- trade_status_log: 거래 단계 이력

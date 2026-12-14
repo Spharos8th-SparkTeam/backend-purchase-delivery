@@ -20,6 +20,7 @@ public class TradeDetailResponse {
     private UUID buyerId;
     private TradePhase phase;
     private TradePaymentStatus paymentStatus;
+    private UUID paymentUuid;
     private String sellerNickname;
     private String buyerNickname;
     private String productTitle;

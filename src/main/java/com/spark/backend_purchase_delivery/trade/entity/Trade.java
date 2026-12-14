@@ -142,6 +142,10 @@ public class Trade extends BaseEntity {
     @Column(name = "accepted_at")
     private LocalDateTime acceptedAt;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "payment_uuid", length = 36)
+    private UUID paymentUuid;
+
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
@@ -209,6 +213,36 @@ public class Trade extends BaseEntity {
         this.sellerAddressLine = addressLine;
         this.sellerAddressDetail = addressDetail;
         this.sellerPostcode = postcode;
+    }
+
+    public void bindPayment(UUID paymentUuid) {
+        this.paymentUuid = paymentUuid;
+        this.paymentStatus = TradePaymentStatus.PENDING;
+    }
+
+    public void markPaymentFailed() {
+        this.paymentStatus = TradePaymentStatus.FAILED;
+    }
+
+    public void markPaid(UUID paymentUuid, LocalDateTime paidAt) {
+        if (this.paymentStatus == TradePaymentStatus.REFUNDED
+                || this.paymentStatus == TradePaymentStatus.REFUND_PENDING) {
+            return;
+        }
+        this.phase = TradePhase.PAID;
+        this.paymentStatus = TradePaymentStatus.PAID;
+        this.paymentUuid = paymentUuid;
+        this.paidAt = paidAt;
+    }
+
+    public void markRefunded(UUID paymentUuid) {
+        if (this.paymentUuid != null && !this.paymentUuid.equals(paymentUuid)) {
+            return;
+        }
+        this.paymentStatus = TradePaymentStatus.REFUNDED;
+        if (this.paymentUuid == null) {
+            this.paymentUuid = paymentUuid;
+        }
     }
 
     public void markShipped() {

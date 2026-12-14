@@ -16,7 +16,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Date;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -231,7 +234,11 @@ class TradeActionIntegrationTest {
         SecretKey key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(
                 "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
         ));
-        return Jwts.builder().subject(memberId).signWith(key).compact();
+        return Jwts.builder()
+                .subject(memberId)
+                .expiration(Date.from(Instant.now().plus(1, ChronoUnit.MINUTES)))
+                .signWith(key)
+                .compact();
     }
 
     private void insertTrade(String tradeId, String phase, String paymentStatus) {

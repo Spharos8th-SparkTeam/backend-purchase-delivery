@@ -2,6 +2,7 @@ package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
 import com.spark.backend_purchase_delivery.common.client.ChatRoomSnapshot;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.ProductSnapshot;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -61,6 +62,9 @@ class TradeServiceRequestTest {
 
     @Mock
     private ChatClient chatClient;
+
+    @Mock
+    private PaymentClient paymentClient;
 
     @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;

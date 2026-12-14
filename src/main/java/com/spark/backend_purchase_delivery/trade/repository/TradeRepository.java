@@ -30,4 +30,14 @@ public interface TradeRepository extends JpaRepository<Trade, Long> {
             UUID sellerUuid,
             Collection<TradePhase> phases
     );
+
+    long countByBuyerUuidAndPhaseInAndPaidAtIsNotNull(
+            UUID buyerUuid,
+            Collection<TradePhase> phases
+    );
+
+    long countBySellerUuidAndPhaseInAndPaidAtIsNotNull(
+            UUID sellerUuid,
+            Collection<TradePhase> phases
+    );
 }

@@ -1,10 +1,13 @@
 package com.spark.backend_purchase_delivery.shipment.controller;
 
 import com.spark.backend_purchase_delivery.common.auth.LoginMember;
+import com.spark.backend_purchase_delivery.common.config.SwaggerConfig;
 import com.spark.backend_purchase_delivery.shipment.dto.request.ShipmentRegisterRequest;
 import com.spark.backend_purchase_delivery.shipment.dto.response.ShipmentResponse;
 import com.spark.backend_purchase_delivery.shipment.service.ShipmentService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,10 +32,12 @@ public class ShipmentController {
     private final LoginMember loginMember;
 
     @Operation(summary = "운송장 등록")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @PostMapping("/{tradeId}/shipments")
     public ResponseEntity<ShipmentResponse> registerShipment(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId,
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId,
             @Valid @RequestBody ShipmentRegisterRequest request
     ) {
         loginMember.requireMatching(memberId);
@@ -40,10 +45,12 @@ public class ShipmentController {
     }
 
     @Operation(summary = "배송 조회")
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
     @GetMapping("/{tradeId}/shipments")
     public ResponseEntity<ShipmentResponse> getShipment(
             @PathVariable UUID tradeId,
-            @RequestHeader("X-Member-UUID") UUID memberId
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(shipmentService.getShipmentByTradeId(tradeId, memberId));

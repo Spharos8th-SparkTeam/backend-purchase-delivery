@@ -62,11 +62,16 @@ jobs:
           SPRING_DATASOURCE_USERNAME: ${{ secrets.SPRING_DATASOURCE_USERNAME }}
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
           GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET_DEV }}
+          KAFKA_BOOTSTRAP_SERVERS: ${{ secrets.DEV_KAFKA_BOOTSTRAP_SERVERS }}
         run: |
           $ErrorActionPreference = "Continue"
           $PSNativeCommandUseErrorActionPreference = $false
           if ([string]::IsNullOrWhiteSpace($env:GATEWAY_INTERNAL_TOKEN_SECRET)) {
             Write-Error "GATEWAY_INTERNAL_TOKEN_SECRET is missing"
+            exit 1
+          }
+          if ([string]::IsNullOrWhiteSpace($env:KAFKA_BOOTSTRAP_SERVERS)) {
+            Write-Error "DEV_KAFKA_BOOTSTRAP_SERVERS is missing"
             exit 1
           }
           $image = "$env:DOCKER_USERNAME/purchase-delivery-service:$env:IMAGE_TAG"
@@ -97,6 +102,7 @@ jobs:
             -e "SPRING_DATASOURCE_USERNAME=$env:SPRING_DATASOURCE_USERNAME" `
             -e "SPRING_DATASOURCE_PASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
             -e "GATEWAY_INTERNAL_TOKEN_SECRET=$env:GATEWAY_INTERNAL_TOKEN_SECRET" `
+            -e "KAFKA_BOOTSTRAP_SERVERS=$env:KAFKA_BOOTSTRAP_SERVERS" `
             -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ `
             -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true `
             $image
@@ -129,12 +135,13 @@ jobs:
           SPRING_DATASOURCE_USERNAME: ${{ secrets.DB_USERNAME_PROD }}
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.DB_PASSWORD_PROD }}
           GATEWAY_INTERNAL_TOKEN_SECRET: ${{ secrets.GATEWAY_INTERNAL_TOKEN_SECRET_PROD }}
+          KAFKA_BOOTSTRAP_SERVERS: ${{ secrets.PROD_KAFKA_BOOTSTRAP_SERVERS }}
         with:
           host: ${{ secrets.HOST_EC2 }}
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           port: 22
-          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,GATEWAY_INTERNAL_TOKEN_SECRET
+          envs: DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,SPRING_DATASOURCE_URL,SPRING_DATASOURCE_USERNAME,SPRING_DATASOURCE_PASSWORD,GATEWAY_INTERNAL_TOKEN_SECRET,KAFKA_BOOTSTRAP_SERVERS
           script: |
             set -eu
             IMAGE="$DOCKER_USERNAME/purchase-delivery-service:$IMAGE_TAG"
@@ -142,6 +149,7 @@ jobs:
             : "${SPRING_DATASOURCE_USERNAME:?DB username missing}"
             : "${SPRING_DATASOURCE_PASSWORD:?DB password missing}"
             : "${GATEWAY_INTERNAL_TOKEN_SECRET:?GATEWAY_INTERNAL_TOKEN_SECRET missing}"
+            : "${KAFKA_BOOTSTRAP_SERVERS:?KAFKA_BOOTSTRAP_SERVERS missing}"
             echo "$DOCKER_PASSWORD" | docker login \
               -u "$DOCKER_USERNAME" \
               --password-stdin
@@ -157,6 +165,7 @@ jobs:
               -e SPRING_DATASOURCE_USERNAME \
               -e SPRING_DATASOURCE_PASSWORD \
               -e GATEWAY_INTERNAL_TOKEN_SECRET \
+              -e KAFKA_BOOTSTRAP_SERVERS \
               -e SPRING_PROFILES_ACTIVE=prod \
               -e EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/ \
               -e EUREKA_INSTANCE_PREFER_IP_ADDRESS=true \

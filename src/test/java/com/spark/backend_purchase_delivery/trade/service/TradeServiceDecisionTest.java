@@ -1,6 +1,7 @@
 package com.spark.backend_purchase_delivery.trade.service;
 
 import com.spark.backend_purchase_delivery.common.client.ChatClient;
+import com.spark.backend_purchase_delivery.common.client.PaymentClient;
 import com.spark.backend_purchase_delivery.common.client.ProductClient;
 import com.spark.backend_purchase_delivery.common.client.SellerAddress;
 import com.spark.backend_purchase_delivery.common.client.UserClient;
@@ -66,6 +67,9 @@ class TradeServiceDecisionTest {
     private ChatClient chatClient;
 
     @Mock
+    private PaymentClient paymentClient;
+
+    @Mock
     private TradeMessageOutboxRepository tradeMessageOutboxRepository;
 
     @Mock
@@ -100,8 +104,12 @@ class TradeServiceDecisionTest {
         assertThat(trade.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
         assertThat(trade.getAcceptedAt()).isNotNull();
         assertThat(trade.getSellerRecipientName()).isEqualTo("킴스파크");
+        assertThat(trade.getSellerPhoneNumber()).isEqualTo("01098765432");
         assertThat(trade.getSellerAddressLine()).isEqualTo("서울 성동구 연무장길 18");
         assertThat(trade.getSellerAddressDetail()).isEqualTo("1층");
+        assertThat(trade.getSellerCity()).isEqualTo("서울");
+        assertThat(trade.getSellerAdminArea()).isEqualTo("성동구");
+        assertThat(trade.getSellerCountry()).isEqualTo("KR");
         assertThat(trade.getSellerPostcode()).isEqualTo("04799");
         assertThat(trade.getPaymentStatus()).isEqualTo(TradePaymentStatus.PENDING);
         assertThat(trade.getPaidAt()).isNull();
@@ -193,7 +201,17 @@ class TradeServiceDecisionTest {
     }
 
     private SellerAddress sellerAddress() {
-        return new SellerAddress(addressId, "킴스파크", "서울 성동구 연무장길 18", "1층", "04799");
+        return new SellerAddress(
+                addressId,
+                "킴스파크",
+                "01098765432",
+                "서울 성동구 연무장길 18",
+                "1층",
+                "서울",
+                "성동구",
+                "KR",
+                "04799"
+        );
     }
 
     private TradeMessageOutbox purchaseRequest() {

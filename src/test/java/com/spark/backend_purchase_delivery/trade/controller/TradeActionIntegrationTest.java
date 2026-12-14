@@ -16,7 +16,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Date;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +64,20 @@ class TradeActionIntegrationTest {
         insertTrade(REQUESTED_TRADE_ID, "REQUESTED", "PENDING");
         insertTrade(PAID_TRADE_ID, "PAID", "PAID");
         insertTrade(DELIVERED_CANCEL_TRADE_ID, "DELIVERED", "PAID");
+    }
+
+    @Test
+    void returnsMyPageTradeCounts() throws Exception {
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", PAID_TRADE_ID);
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", DELIVERED_TRADE_ID);
+        insertTradeAsSeller("12121212-1212-1212-1212-121212121212", "CONFIRMED", "PAID");
+
+        mockMvc.perform(get("/api/v1/orders/counts")
+                        .header("X-Member-UUID", BUYER_ID)
+                        .header("X-Internal-Token", token(BUYER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purchaseCount").value(2))
+                .andExpect(jsonPath("$.saleCount").value(1));
     }
 
     @Test
@@ -132,8 +149,12 @@ class TradeActionIntegrationTest {
                 .thenReturn(new SellerAddress(
                         UUID.fromString(ADDRESS_ID),
                         "킴스파크",
+                        "01098765432",
                         "서울 성동구 연무장길 18",
                         "1층",
+                        "서울",
+                        "성동구",
+                        "KR",
                         "04799"
                 ));
 
@@ -217,10 +238,29 @@ class TradeActionIntegrationTest {
         SecretKey key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(
                 "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
         ));
-        return Jwts.builder().subject(memberId).signWith(key).compact();
+        return Jwts.builder()
+                .subject(memberId)
+                .expiration(Date.from(Instant.now().plus(1, ChronoUnit.MINUTES)))
+                .signWith(key)
+                .compact();
     }
 
     private void insertTrade(String tradeId, String phase, String paymentStatus) {
+        insertTrade(tradeId, phase, paymentStatus, SELLER_ID, BUYER_ID);
+    }
+
+    private void insertTradeAsSeller(String tradeId, String phase, String paymentStatus) {
+        insertTrade(tradeId, phase, paymentStatus, BUYER_ID, SELLER_ID);
+        jdbcTemplate.update("UPDATE trade SET paid_at = CURRENT_TIMESTAMP(6) WHERE trade_uuid = ?", tradeId);
+    }
+
+    private void insertTrade(
+            String tradeId,
+            String phase,
+            String paymentStatus,
+            String sellerId,
+            String buyerId
+    ) {
         jdbcTemplate.update("""
                 INSERT INTO trade (
                     trade_uuid, product_uuid, seller_uuid, buyer_uuid,
@@ -232,8 +272,8 @@ class TradeActionIntegrationTest {
                 """,
                 tradeId,
                 "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                SELLER_ID,
-                BUYER_ID,
+                sellerId,
+                buyerId,
                 phase,
                 paymentStatus,
                 "seller",

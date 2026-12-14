@@ -1,5 +1,5 @@
 -- backend-purchase-delivery 스키마
--- 소유 테이블: cancel_reason, trade, trade_status_log, trade_message_outbox, shipment, shipment_checkpoint
+-- 소유 테이블: cancel_reason, trade, processed_event, trade_status_log, trade_message_outbox, shipment, shipment_checkpoint
 -- ERD에서는 created_at/updated_at 을 BaseEntity 공통으로 생략한다.
 -- 물리 DDL에는 JPA BaseEntity 매핑이 있는 테이블에 created_at/updated_at 을 둔다.
 -- 신규 설치는 이 파일만으로 앱 기동에 필요한 테이블/컬럼을 맞춘다.
@@ -57,13 +57,21 @@ CREATE TABLE trade (
   membership_applied TINYINT(1) NOT NULL DEFAULT 0 COMMENT '결제 시 멤버십 적용 여부',
   fee_rate_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00 COMMENT '수수료율 (%)',
   buyer_recipient_name VARCHAR(100) NULL COMMENT '구매자 수령인 이름',
+  buyer_phone_number VARCHAR(30) NULL COMMENT '구매자 연락처 스냅샷',
   buyer_address_line VARCHAR(255) NULL COMMENT '구매자 배송 주소',
   buyer_address_detail VARCHAR(150) NULL COMMENT '구매자 상세 주소',
+  buyer_city VARCHAR(100) NULL COMMENT '구매자 도시 스냅샷',
+  buyer_admin_area VARCHAR(100) NULL COMMENT '구매자 주/지역 스냅샷',
+  buyer_country VARCHAR(40) NULL COMMENT '구매자 국가 스냅샷',
   buyer_postcode VARCHAR(20) NULL COMMENT '구매자 우편번호',
   customs_clearance_code VARCHAR(30) NULL COMMENT '통관고유부호 (해외 통관용)',
   seller_recipient_name VARCHAR(100) NULL COMMENT '판매자(반송) 수령인 이름',
+  seller_phone_number VARCHAR(30) NULL COMMENT '판매자 연락처 스냅샷',
   seller_address_line VARCHAR(255) NULL COMMENT '판매자 주소',
   seller_address_detail VARCHAR(150) NULL COMMENT '판매자 상세 주소',
+  seller_city VARCHAR(100) NULL COMMENT '판매자 도시 스냅샷',
+  seller_admin_area VARCHAR(100) NULL COMMENT '판매자 주/지역 스냅샷',
+  seller_country VARCHAR(40) NULL COMMENT '판매자 국가 스냅샷',
   seller_postcode VARCHAR(20) NULL COMMENT '판매자 우편번호',
   payout_holder_name VARCHAR(100) NULL COMMENT '정산 계좌 예금주 스냅샷',
   payout_bank_name VARCHAR(100) NULL COMMENT '정산 은행명 스냅샷',
@@ -75,6 +83,7 @@ CREATE TABLE trade (
   canceled_by_uuid CHAR(36) NULL COMMENT '취소를 요청/실행한 회원 UUID',
   accept_due_at DATETIME(6) NULL COMMENT '판매자 수락 기한',
   accepted_at DATETIME(6) NULL COMMENT '판매자 수락 시각',
+  payment_uuid CHAR(36) NULL COMMENT '결제 서비스 payment UUID (payment-bound 이후 저장)',
   paid_at DATETIME(6) NULL COMMENT '결제 완료 시각',
   delivered_at DATETIME(6) NULL COMMENT '배송 완료 시각',
   confirm_due_at DATETIME(6) NULL COMMENT '구매 확정 기한 (보통 배송완료+N일)',
@@ -89,8 +98,52 @@ CREATE TABLE trade (
   KEY ix_trade_seller (seller_uuid, phase, created_at),
   KEY ix_trade_product (product_uuid),
   KEY ix_trade_accept_due (phase, accept_due_at),
-  KEY ix_trade_confirm_due (phase, confirm_due_at)
+  KEY ix_trade_confirm_due (phase, confirm_due_at),
+  KEY ix_trade_payment_uuid (payment_uuid)
 ) COMMENT='거래 원장. 정산 계좌 스냅샷(payout_*)은 판매자 수락 이후 거래에 복사';
+
+-- -----------------------------------------------------
+-- processed_event: Kafka 결제 이벤트 멱등 키
+-- -----------------------------------------------------
+CREATE TABLE processed_event (
+  event_id CHAR(36) NOT NULL COMMENT 'Kafka 이벤트 ID',
+  event_type VARCHAR(80) NOT NULL COMMENT 'PAYMENT_SUCCEEDED / PAYMENT_REFUNDED 등',
+  processed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '처리 시각',
+  PRIMARY KEY (event_id)
+) COMMENT='결제 Kafka 이벤트 소비 멱등';
+
+-- -----------------------------------------------------
+-- payment_anomaly: 보정이 필요한 결제 이벤트
+-- -----------------------------------------------------
+CREATE TABLE payment_anomaly (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  event_id CHAR(36) NOT NULL COMMENT 'Kafka 이벤트 ID',
+  event_type VARCHAR(80) NOT NULL COMMENT '이벤트 타입',
+  trade_uuid CHAR(36) NULL COMMENT '거래 UUID',
+  payment_uuid CHAR(36) NULL COMMENT '이벤트 결제 UUID',
+  reason VARCHAR(80) NOT NULL COMMENT 'CANCELED_TRADE_PAID / PAYMENT_UUID_MISMATCH 등',
+  detail VARCHAR(500) NULL COMMENT '운영 보정용 상세',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  resolved_at DATETIME(6) NULL COMMENT '수동 보정 완료 시각',
+  PRIMARY KEY (id),
+  KEY ix_payment_anomaly_trade (trade_uuid, created_at),
+  KEY ix_payment_anomaly_reason (reason, resolved_at)
+) COMMENT='결제-거래 불일치 보정 대상';
+
+-- -----------------------------------------------------
+-- failed_payment_event: Kafka 재시도 소진 실패 기록
+-- -----------------------------------------------------
+CREATE TABLE failed_payment_event (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  topic VARCHAR(120) NOT NULL COMMENT '원본 토픽',
+  partition_no INT NOT NULL COMMENT '파티션',
+  record_offset BIGINT NOT NULL COMMENT '오프셋',
+  payload LONGTEXT NOT NULL COMMENT '원본 페이로드',
+  error_message VARCHAR(500) NULL COMMENT '마지막 오류 메시지',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  KEY ix_failed_payment_event_topic (topic, created_at)
+) COMMENT='결제 이벤트 재시도 소진 후 수동 재처리 대상';
 
 -- -----------------------------------------------------
 -- trade_status_log: 거래 단계 이력

@@ -11,6 +11,7 @@ import com.spark.backend_purchase_delivery.shipment.repository.ShipmentCheckpoin
 import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.entity.Trade;
 import com.spark.backend_purchase_delivery.trade.entity.TradeStatusLog;
+import com.spark.backend_purchase_delivery.trade.enums.TradePaymentStatus;
 import com.spark.backend_purchase_delivery.trade.enums.TradePhase;
 import com.spark.backend_purchase_delivery.trade.repository.TradeRepository;
 import com.spark.backend_purchase_delivery.trade.repository.TradeStatusLogRepository;
@@ -41,6 +42,9 @@ public class ShipmentService {
         }
         if (trade.getPhase() != TradePhase.PAID) {
             throw new BusinessException(ErrorCode.TRADE_NOT_SHIPPABLE);
+        }
+        if (trade.getPaymentStatus() == TradePaymentStatus.REFUNDED) {
+            throw new BusinessException(ErrorCode.TRADE_PAYMENT_REFUNDED);
         }
 
         LocalDateTime shippedAt = LocalDateTime.now();

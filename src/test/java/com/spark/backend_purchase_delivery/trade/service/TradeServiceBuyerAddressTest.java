@@ -77,10 +77,26 @@ class TradeServiceBuyerAddressTest {
         assertThat(response.getPhase()).isEqualTo(TradePhase.AWAITING_PAYMENT);
         assertThat(response.getMessage()).isEqualTo("구매자 배송지가 저장되었습니다");
         assertThat(trade.getBuyerRecipientName()).isEqualTo("구매자");
+        assertThat(trade.getBuyerPhoneNumber()).isEqualTo("01012345678");
         assertThat(trade.getBuyerAddressLine()).isEqualTo("서울 강남구 테헤란로 1");
         assertThat(trade.getBuyerAddressDetail()).isEqualTo("101호");
+        assertThat(trade.getBuyerCity()).isEqualTo("서울");
+        assertThat(trade.getBuyerAdminArea()).isEqualTo("강남구");
+        assertThat(trade.getBuyerCountry()).isEqualTo("KR");
         assertThat(trade.getBuyerPostcode()).isEqualTo("06236");
         verify(userClient).getSellerAddress(buyerId, addressId);
+    }
+
+    @Test
+    void rejectsWhenPaymentAlreadyBound() throws Exception {
+        Trade trade = trade(TradePhase.AWAITING_PAYMENT);
+        set(trade, "paymentUuid", UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+
+        assertThatThrownBy(() -> tradeService.saveBuyerAddress(tradeId, buyerId, request()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_BUYER_ADDRESS_NOT_UPDATABLE);
     }
 
     @Test
@@ -128,8 +144,12 @@ class TradeServiceBuyerAddressTest {
         return new SellerAddress(
                 addressId,
                 "구매자",
+                "01012345678",
                 "서울 강남구 테헤란로 1",
                 "101호",
+                "서울",
+                "강남구",
+                "KR",
                 "06236"
         );
     }

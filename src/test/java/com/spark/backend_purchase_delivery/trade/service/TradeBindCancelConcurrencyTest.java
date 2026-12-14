@@ -270,8 +270,9 @@ class TradeBindCancelConcurrencyTest {
                             phase, payment_status,
                             seller_nickname, buyer_nickname,
                             product_title, product_thumbnail_key, product_price_amount,
-                            delivery_fee_amount, membership_applied, fee_rate_percent
-                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?)
+                            delivery_fee_amount, membership_applied, fee_rate_percent,
+                            buyer_recipient_name, buyer_address_line
+                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         tradeId,
                         "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -284,7 +285,9 @@ class TradeBindCancelConcurrencyTest {
                         10.00,
                         1.00,
                         false,
-                        10.00
+                        10.00,
+                        "구매자",
+                        "서울 강남구 테헤란로 1"
                 );
             } else {
                 jdbcTemplate.update("""
@@ -294,8 +297,9 @@ class TradeBindCancelConcurrencyTest {
                             seller_nickname, buyer_nickname,
                             product_title, product_thumbnail_key, product_price_amount,
                             delivery_fee_amount, membership_applied, fee_rate_percent,
-                            payment_uuid
-                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            payment_uuid,
+                            buyer_recipient_name, buyer_address_line
+                        ) VALUES (?, ?, ?, ?, 'AWAITING_PAYMENT', 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         tradeId,
                         "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -309,7 +313,9 @@ class TradeBindCancelConcurrencyTest {
                         1.00,
                         false,
                         10.00,
-                        paymentUuid
+                        paymentUuid,
+                        "구매자",
+                        "서울 강남구 테헤란로 1"
                 );
             }
         });

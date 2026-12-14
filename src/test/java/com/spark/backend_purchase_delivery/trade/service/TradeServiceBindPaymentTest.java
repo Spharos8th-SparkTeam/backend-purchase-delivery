@@ -203,6 +203,8 @@ class TradeServiceBindPaymentTest {
         set(trade, "sellerUuid", sellerId);
         set(trade, "phase", phase);
         set(trade, "paymentStatus", TradePaymentStatus.PENDING);
+        set(trade, "buyerRecipientName", "구매자");
+        set(trade, "buyerAddressLine", "서울 강남구 테헤란로 1");
         return trade;
     }
 

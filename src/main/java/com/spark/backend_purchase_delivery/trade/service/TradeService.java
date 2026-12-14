@@ -250,8 +250,12 @@ public class TradeService {
         trade.markAccepted(
                 acceptedAt,
                 address.recipientName(),
+                address.phoneNumber(),
                 address.addressLine(),
                 address.addressDetail(),
+                address.city(),
+                address.adminArea(),
+                address.country(),
                 address.postcode()
         );
         saveStatusLog(
@@ -342,11 +346,19 @@ public class TradeService {
         if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
             throw new BusinessException(ErrorCode.TRADE_BUYER_ADDRESS_NOT_UPDATABLE);
         }
+        // Checkout(payment-bound) 이후에는 배송지 변경을 막는다.
+        if (trade.getPaymentUuid() != null) {
+            throw new BusinessException(ErrorCode.TRADE_BUYER_ADDRESS_NOT_UPDATABLE);
+        }
         SellerAddress address = userClient.getSellerAddress(memberId, request.getAddressId());
         trade.bindBuyerAddress(
                 address.recipientName(),
+                address.phoneNumber(),
                 address.addressLine(),
                 address.addressDetail(),
+                address.city(),
+                address.adminArea(),
+                address.country(),
                 address.postcode()
         );
         return actionResponse(trade, "구매자 배송지가 저장되었습니다");
@@ -360,6 +372,9 @@ public class TradeService {
         }
         if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
             throw new BusinessException(ErrorCode.TRADE_NOT_PAYABLE);
+        }
+        if (!trade.hasBuyerAddress()) {
+            throw new BusinessException(ErrorCode.TRADE_BUYER_ADDRESS_REQUIRED);
         }
         UUID paymentUuid = request.getPaymentUuid();
         if (trade.getPaymentUuid() != null && trade.getPaymentUuid().equals(paymentUuid)) {
@@ -481,9 +496,21 @@ public class TradeService {
                 .productPriceAmount(trade.getProductPriceAmount())
                 .deliveryFeeAmount(trade.getDeliveryFeeAmount())
                 .buyerRecipientName(trade.getBuyerRecipientName())
+                .buyerPhoneNumber(trade.getBuyerPhoneNumber())
                 .buyerAddressLine(trade.getBuyerAddressLine())
                 .buyerAddressDetail(trade.getBuyerAddressDetail())
+                .buyerCity(trade.getBuyerCity())
+                .buyerAdminArea(trade.getBuyerAdminArea())
+                .buyerCountry(trade.getBuyerCountry())
                 .buyerPostcode(trade.getBuyerPostcode())
+                .sellerRecipientName(trade.getSellerRecipientName())
+                .sellerPhoneNumber(trade.getSellerPhoneNumber())
+                .sellerAddressLine(trade.getSellerAddressLine())
+                .sellerAddressDetail(trade.getSellerAddressDetail())
+                .sellerCity(trade.getSellerCity())
+                .sellerAdminArea(trade.getSellerAdminArea())
+                .sellerCountry(trade.getSellerCountry())
+                .sellerPostcode(trade.getSellerPostcode())
                 .paidAt(trade.getPaidAt())
                 .deliveredAt(trade.getDeliveredAt())
                 .confirmedAt(trade.getConfirmedAt())

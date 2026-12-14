@@ -86,11 +86,23 @@ public class Trade extends BaseEntity {
     @Column(name = "buyer_recipient_name", length = 100)
     private String buyerRecipientName;
 
+    @Column(name = "buyer_phone_number", length = 30)
+    private String buyerPhoneNumber;
+
     @Column(name = "buyer_address_line", length = 255)
     private String buyerAddressLine;
 
     @Column(name = "buyer_address_detail", length = 150)
     private String buyerAddressDetail;
+
+    @Column(name = "buyer_city", length = 100)
+    private String buyerCity;
+
+    @Column(name = "buyer_admin_area", length = 100)
+    private String buyerAdminArea;
+
+    @Column(name = "buyer_country", length = 40)
+    private String buyerCountry;
 
     @Column(name = "buyer_postcode", length = 20)
     private String buyerPostcode;
@@ -101,11 +113,23 @@ public class Trade extends BaseEntity {
     @Column(name = "seller_recipient_name", length = 100)
     private String sellerRecipientName;
 
+    @Column(name = "seller_phone_number", length = 30)
+    private String sellerPhoneNumber;
+
     @Column(name = "seller_address_line", length = 255)
     private String sellerAddressLine;
 
     @Column(name = "seller_address_detail", length = 150)
     private String sellerAddressDetail;
+
+    @Column(name = "seller_city", length = 100)
+    private String sellerCity;
+
+    @Column(name = "seller_admin_area", length = 100)
+    private String sellerAdminArea;
+
+    @Column(name = "seller_country", length = 40)
+    private String sellerCountry;
 
     @Column(name = "seller_postcode", length = 20)
     private String sellerPostcode;
@@ -203,28 +227,49 @@ public class Trade extends BaseEntity {
     public void markAccepted(
             LocalDateTime acceptedAt,
             String recipientName,
+            String phoneNumber,
             String addressLine,
             String addressDetail,
+            String city,
+            String adminArea,
+            String country,
             String postcode
     ) {
         this.phase = TradePhase.AWAITING_PAYMENT;
         this.acceptedAt = acceptedAt;
         this.sellerRecipientName = recipientName;
+        this.sellerPhoneNumber = phoneNumber;
         this.sellerAddressLine = addressLine;
         this.sellerAddressDetail = addressDetail;
+        this.sellerCity = city;
+        this.sellerAdminArea = adminArea;
+        this.sellerCountry = country;
         this.sellerPostcode = postcode;
     }
 
     public void bindBuyerAddress(
             String recipientName,
+            String phoneNumber,
             String addressLine,
             String addressDetail,
+            String city,
+            String adminArea,
+            String country,
             String postcode
     ) {
         this.buyerRecipientName = recipientName;
+        this.buyerPhoneNumber = phoneNumber;
         this.buyerAddressLine = addressLine;
         this.buyerAddressDetail = addressDetail;
+        this.buyerCity = city;
+        this.buyerAdminArea = adminArea;
+        this.buyerCountry = country;
         this.buyerPostcode = postcode;
+    }
+
+    public boolean hasBuyerAddress() {
+        return buyerRecipientName != null && !buyerRecipientName.isBlank()
+                && buyerAddressLine != null && !buyerAddressLine.isBlank();
     }
 
     public void bindPayment(UUID paymentUuid) {

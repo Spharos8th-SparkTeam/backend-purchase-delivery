@@ -3,6 +3,7 @@ package com.spark.backend_purchase_delivery.trade.controller;
 import com.spark.backend_purchase_delivery.common.auth.LoginMember;
 import com.spark.backend_purchase_delivery.common.config.SwaggerConfig;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeBuyerAddressRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
 import com.spark.backend_purchase_delivery.trade.dto.response.TradeActionResponse;
@@ -117,6 +118,22 @@ public class TradeController {
     ) {
         loginMember.requireMatching(memberId);
         return ResponseEntity.ok(tradeService.rejectTrade(tradeId, memberId));
+    }
+
+    @Operation(
+            summary = "구매자 배송지 저장",
+            description = "결제 전 구매자가 선택한 주소록 배송지를 거래에 스냅샷으로 저장한다."
+    )
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH_SCHEME)
+    @PostMapping("/{tradeId}/buyer-address")
+    public ResponseEntity<TradeActionResponse> saveBuyerAddress(
+            @PathVariable UUID tradeId,
+            @Parameter(hidden = true)
+            @RequestHeader(LoginMember.MEMBER_UUID_HEADER) UUID memberId,
+            @Valid @RequestBody TradeBuyerAddressRequest request
+    ) {
+        loginMember.requireMatching(memberId);
+        return ResponseEntity.ok(tradeService.saveBuyerAddress(tradeId, memberId, request));
     }
 
     @Operation(summary = "구매 확정")

@@ -88,17 +88,30 @@ public class HttpUserClient implements UserClient {
                 .filter(item -> addressId.equals(item.addressId()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
-        if (address.recipientName() == null || address.recipientName().isBlank()
-                || address.addressLine() == null || address.addressLine().isBlank()) {
-            throw new BusinessException(ErrorCode.UPSTREAM_FAILED);
+        if (!present(address.recipientName())
+                || !present(address.phoneNumber())
+                || !present(address.addressLine())
+                || !present(address.city())
+                || !present(address.adminArea())
+                || !present(address.country())
+                || !present(address.postcode())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
         return new SellerAddress(
                 address.addressId(),
                 address.recipientName(),
+                address.phoneNumber(),
                 address.addressLine(),
                 address.addressDetail(),
+                address.city(),
+                address.adminArea(),
+                address.country(),
                 address.postcode()
         );
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     private record UserProfile(UUID userId, String nickname, String email) {
@@ -108,8 +121,12 @@ public class HttpUserClient implements UserClient {
             UUID addressId,
             UUID userId,
             String recipientName,
+            String phoneNumber,
             String addressLine,
             String addressDetail,
+            String city,
+            String adminArea,
+            String country,
             String postcode
     ) {
     }

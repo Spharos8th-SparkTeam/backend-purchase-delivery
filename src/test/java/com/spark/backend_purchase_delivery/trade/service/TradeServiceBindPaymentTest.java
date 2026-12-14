@@ -83,6 +83,20 @@ class TradeServiceBindPaymentTest {
     }
 
     @Test
+    void rejectsBindWhenBuyerAddressMissing() throws Exception {
+        Trade trade = tradeWithoutBuyerAddress(TradePhase.AWAITING_PAYMENT);
+        when(tradeRepository.findByTradeUuidForUpdate(tradeId)).thenReturn(Optional.of(trade));
+        TradePaymentBindRequest request = new TradePaymentBindRequest();
+        request.setPaymentUuid(paymentId);
+
+        assertThatThrownBy(() -> tradeService.bindPayment(tradeId, buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.TRADE_BUYER_ADDRESS_REQUIRED);
+        assertThat(trade.getPaymentUuid()).isNull();
+    }
+
+    @Test
     void rejectsBindWhenNotAwaitingPayment() throws Exception {
         when(tradeRepository.findByTradeUuidForUpdate(tradeId))
                 .thenReturn(Optional.of(trade(TradePhase.PAID)));
@@ -195,6 +209,18 @@ class TradeServiceBindPaymentTest {
     }
 
     private Trade trade(TradePhase phase) throws Exception {
+        Trade trade = tradeWithoutBuyerAddress(phase);
+        set(trade, "buyerRecipientName", "구매자");
+        set(trade, "buyerPhoneNumber", "01012345678");
+        set(trade, "buyerAddressLine", "서울 강남구 테헤란로 1");
+        set(trade, "buyerCity", "서울");
+        set(trade, "buyerAdminArea", "강남구");
+        set(trade, "buyerCountry", "KR");
+        set(trade, "buyerPostcode", "06236");
+        return trade;
+    }
+
+    private Trade tradeWithoutBuyerAddress(TradePhase phase) throws Exception {
         Constructor<Trade> constructor = Trade.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         Trade trade = constructor.newInstance();

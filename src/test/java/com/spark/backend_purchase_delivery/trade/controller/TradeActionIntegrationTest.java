@@ -149,8 +149,12 @@ class TradeActionIntegrationTest {
                 .thenReturn(new SellerAddress(
                         UUID.fromString(ADDRESS_ID),
                         "킴스파크",
+                        "01098765432",
                         "서울 성동구 연무장길 18",
                         "1층",
+                        "서울",
+                        "성동구",
+                        "KR",
                         "04799"
                 ));
 

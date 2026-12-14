@@ -18,6 +18,7 @@ public enum ErrorCode {
     TRADE_NOT_PAYABLE(409, 4907, "현재 단계에서는 결제 정보를 연결할 수 없습니다"),
     TRADE_PAYMENT_ALREADY_COMPLETED(409, 4908, "이미 결제가 완료되어 거래를 취소할 수 없습니다"),
     TRADE_PAYMENT_REFUNDED(409, 4909, "환불된 거래에서는 해당 작업을 할 수 없습니다"),
+    TRADE_BUYER_ADDRESS_NOT_UPDATABLE(409, 4910, "현재 단계에서는 구매자 배송지를 저장할 수 없습니다"),
     PRODUCT_NOT_ON_SALE(409, 4902, "판매중인 상품만 구매 신청할 수 있습니다"),
     CHAT_ROOM_MISMATCH(409, 4905, "이 채팅방에서는 구매 신청할 수 없습니다"),
     PROFILE_NOT_AVAILABLE(403, 4301, "회원 프로필을 조회할 수 없습니다"),

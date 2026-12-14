@@ -215,6 +215,18 @@ public class Trade extends BaseEntity {
         this.sellerPostcode = postcode;
     }
 
+    public void bindBuyerAddress(
+            String recipientName,
+            String addressLine,
+            String addressDetail,
+            String postcode
+    ) {
+        this.buyerRecipientName = recipientName;
+        this.buyerAddressLine = addressLine;
+        this.buyerAddressDetail = addressDetail;
+        this.buyerPostcode = postcode;
+    }
+
     public void bindPayment(UUID paymentUuid) {
         this.paymentUuid = paymentUuid;
         this.paymentStatus = TradePaymentStatus.PENDING;

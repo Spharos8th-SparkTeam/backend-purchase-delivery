@@ -12,6 +12,7 @@
 | 마이페이지 구매 판매 건수 | GET | /api/v1 | /orders/counts | Header: X-Member-UUID. 목록과 동일 조건. purchaseCount, saleCount |
 | 거래 상세 조회 | GET | /api/v1 | /orders/{tradeId} | tradeId = trade UUID. statusLogs, paymentUuid 포함 |
 | 결제 요청 바인딩 | POST | /api/v1 | /internal/orders/{tradeId}/payment-bound | 결제 서비스. body: paymentUuid, previousPaymentUuid(재결제 시). AWAITING_PAYMENT일 때 연결 |
+| 구매자 배송지 저장 | POST | /api/v1 | /orders/{tradeId}/buyer-address | 구매자만. body: addressId. AWAITING_PAYMENT일 때 회원 주소록을 조회해 buyer_* 스냅샷 저장. Checkout 전 호출 |
 | 구매 수락 | POST | /api/v1 | /orders/{tradeId}/accept | 판매자만. body: addressId. REQUESTED일 때 AWAITING_PAYMENT. 판매자 발송지를 거래에 복사한다. 응답에 상품 금액, 수수료율, 수수료, 실수령액. 결제 상태는 PENDING. 커밋 후 PAYMENT_REQUEST |
 | 구매 거절 | POST | /api/v1 | /orders/{tradeId}/reject | 판매자만. REQUESTED일 때 CANCELED. 상품 상태는 바꾸지 않는다. 커밋 후 PURCHASE_REJECTED |
 | 구매 확정 | POST | /api/v1 | /orders/{tradeId}/confirm | 구매자만. PAID, SHIPPING, DELIVERED일 때 CONFIRMED. 배송 완료 전이면 수령 확인으로 배송 완료 처리 |
@@ -27,6 +28,7 @@
 - 결제 연동: Checkout URL 반환 전 `POST /api/v1/internal/orders/{tradeId}/payment-bound`로 `paymentUuid` 사전 연결(결제 전 취소 Session expire용). 재결제 시 `previousPaymentUuid`에 현재 연결 UUID를 넣고, 기존 결제가 `FAILED`/`CANCELED`/`EXPIRED`일 때만 교체한다. 성공 반영은 Kafka Topic `payment.events`의 `PAYMENT_SUCCEEDED`만 사용 (`AWAITING_PAYMENT` → `PAID`, 연결된 `paymentUuid`와 일치할 때만). `PAYMENT_REFUNDED`는 동일 UUID일 때 `paymentStatus=REFUNDED`만 반영(phase 유지). `PAYMENT_FAILED`/`PAYMENT_EXPIRED`/`PAYMENT_CANCELED`는 대기 중 결제를 `FAILED`로 둔다. HTTP `payment-succeeded`는 사용하지 않는다
 - `tradeId` 또는 `X-Member-UUID` 형식이 UUID가 아니면 `INVALID_REQUEST(400, 4002)`. 응답은 `ErrorResponseDto`
 - 배송: 당사자만. 배송 없으면 `SHIPMENT_NOT_FOUND(404, 4401)`. `paymentStatus=REFUNDED`면 `TRADE_PAYMENT_REFUNDED(409, 4909)`
+- 구매자 배송지 저장: 구매자만. body `addressId`. 회원 주소록에 없으면 `INVALID_REQUEST(400, 4002)`. `AWAITING_PAYMENT`가 아니면 `TRADE_BUYER_ADDRESS_NOT_UPDATABLE(409, 4910)`. 권한 없으면 `NOT_AUTHORIZED_OTHER(403, 4300)`. 성공 시 `buyer_recipient_name` / `buyer_address_line` / `buyer_address_detail` / `buyer_postcode` 스냅샷. 동일 단계에서 재호출하면 덮어쓴다
 - 구매 수락: 판매자만. body `addressId`. 판매자 주소 목록에 없으면 `INVALID_REQUEST(400, 4002)`. `REQUESTED`가 아니면 `TRADE_NOT_ACCEPTABLE(409, 4904)`. 성공 시 발송지 스냅샷, `accepted_at`, 결제 상태는 `PENDING`, 응답의 수수료는 상품 금액 × `fee_rate_percent`, 상태 이력 `구매 수락`
 - 구매 거절: 판매자만. `REQUESTED`가 아니면 `TRADE_NOT_REJECTABLE(409, 4906)`. 성공 시 `CANCELED`, 결제 상태 `CANCELED`, 상태 이력 `구매 거절`. 상품 상태는 바꾸지 않는다
 - 구매 확정: 구매자만. `PAID` / `SHIPPING` / `DELIVERED`가 아니면 `TRADE_NOT_CONFIRMABLE(409, 4900)`. `paymentStatus=REFUNDED`면 `TRADE_PAYMENT_REFUNDED(409, 4909)`. 배송 완료 전 확정은 `delivered_at`을 확정 시각으로 채운 뒤 `CONFIRMED`. 성공 시 `confirmed_at`, 상태 이력 `구매 확정`

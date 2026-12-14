@@ -12,6 +12,7 @@ import com.spark.backend_purchase_delivery.common.error.ErrorCode;
 import com.spark.backend_purchase_delivery.shipment.enums.ShipmentStatus;
 import com.spark.backend_purchase_delivery.shipment.repository.ShipmentRepository;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeAcceptRequest;
+import com.spark.backend_purchase_delivery.trade.dto.request.TradeBuyerAddressRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeCancelRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradePaymentBindRequest;
 import com.spark.backend_purchase_delivery.trade.dto.request.TradeRequest;
@@ -326,6 +327,29 @@ public class TradeService {
             return actionResponse(trade, "취소 요청이 접수되었습니다");
         }
         throw new BusinessException(ErrorCode.TRADE_NOT_CANCELABLE);
+    }
+
+    @Transactional
+    public TradeActionResponse saveBuyerAddress(
+            UUID tradeId,
+            UUID memberId,
+            TradeBuyerAddressRequest request
+    ) {
+        Trade trade = getTradeForUpdate(tradeId);
+        if (!trade.isBuyer(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_AUTHORIZED_OTHER);
+        }
+        if (trade.getPhase() != TradePhase.AWAITING_PAYMENT) {
+            throw new BusinessException(ErrorCode.TRADE_BUYER_ADDRESS_NOT_UPDATABLE);
+        }
+        SellerAddress address = userClient.getSellerAddress(memberId, request.getAddressId());
+        trade.bindBuyerAddress(
+                address.recipientName(),
+                address.addressLine(),
+                address.addressDetail(),
+                address.postcode()
+        );
+        return actionResponse(trade, "구매자 배송지가 저장되었습니다");
     }
 
     @Transactional
